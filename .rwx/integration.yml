@@ -92,3 +92,8 @@ tasks:
     call: ${{ run.dir }}/integration/tool-caches-test.yml
     init:
       ref: ${{ init.commit-sha }}
+
+  - key: run-rwx-groups-test
+    call: ${{ run.dir }}/integration/groups-test.yml
+    init:
+      ref: ${{ init.commit-sha }}
