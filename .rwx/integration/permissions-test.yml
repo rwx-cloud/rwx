@@ -1,0 +1,47 @@
+on:
+  cli:
+    init:
+      ref: ${{ event.git.sha }}
+
+base:
+  image: ubuntu:26.04
+  config: rwx/base 1.2.4
+
+tasks:
+  - key: code
+    call: git/clone 2.5.0
+    with:
+      repository: https://github.com/rwx-cloud/rwx.git
+      ref: ${{ init.ref }}
+
+  - key: build-def
+    use: code
+    run: cp .rwx/build.yml "$RWX_ARTIFACTS/build-yml"
+
+  - key: build-rwx-cli
+    call: ${{ tasks.build-def.artifacts.build-yml }}
+    init:
+      ref: ${{ init.ref }}
+
+  - key: rwx-cli
+    run: sudo install "$CLI_BINARY" /usr/local/bin
+    env:
+      CLI_BINARY: ${{ tasks.build-rwx-cli.tasks.build.artifacts.rwx }}
+
+  - key: test-permission-catalog
+    use: rwx-cli
+    cache: false
+    env:
+      RWX_ACCESS_TOKEN: ${{ vaults.rwx-cli-development.service-accounts.rwx-cli-ci.token }}
+    run: |
+      set -euo pipefail
+      rwx whoami --json | jq -e '.organization_slug == "rwx-integration-testing" and .token_kind == "service_account" and .service_account_name == "rwx-cli-ci"' >/dev/null
+      rwx permissions list --json | jq -e '
+        (.UnremovablePermissions | type == "array") and
+        any(.Permissions[]; .Key == "run:read") and
+        any(.Permissions[]; .Key == "vault:manage" and .SupportsResourceScope) and
+        all(.Permissions[];
+          (.Grantable.Unscoped | type == "boolean") and
+          (.Grantable.ResourceIDs | type == "array"))
+      ' >/dev/null
+      rwx permissions list | grep -F 'CALLER CAN GRANT UNSCOPED'

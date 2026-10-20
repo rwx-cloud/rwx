@@ -54,6 +54,7 @@ tasks:
       group="$id"
       echo "$created" | jq -e --arg name "$name" '.Name == $name and .Description == "original"' >/dev/null
       rwx groups show "$name" --format json | jq -e --arg id "$group" '.ID == $id' >/dev/null
+      rwx permissions list --group-id "$group" --json | jq -e '.UnremovablePermissions | type == "array"' >/dev/null
 
       cursor=""
       found=false

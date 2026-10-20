@@ -11,6 +11,7 @@ import (
 
 type APIClient interface {
 	AccessToken() (string, error)
+	GetPermissionCatalog(api.GetPermissionCatalogConfig) (*api.PermissionCatalog, error)
 	GetSkillContent() (string, error)
 	GetSkillSnapshot() (*api.SkillSnapshot, error)
 	GetSkillLatestVersion() (string, error)
