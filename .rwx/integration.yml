@@ -102,3 +102,8 @@ tasks:
     call: ${{ run.dir }}/integration/permissions-test.yml
     init:
       ref: ${{ init.commit-sha }}
+
+  - key: run-rwx-service-accounts-test
+    call: ${{ run.dir }}/integration/service-accounts-test.yml
+    init:
+      ref: ${{ init.commit-sha }}

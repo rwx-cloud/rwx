@@ -12,6 +12,11 @@ import (
 type APIClient interface {
 	AccessToken() (string, error)
 	GetPermissionCatalog(api.GetPermissionCatalogConfig) (*api.PermissionCatalog, error)
+	ListServiceAccounts(api.ListServiceAccountsConfig) (*api.ListServiceAccountsResult, error)
+	ShowServiceAccount(string) (*api.ServiceAccountResult, error)
+	CreateServiceAccount(api.CreateServiceAccountConfig) (*api.CreateServiceAccountResult, error)
+	UpdateServiceAccount(api.UpdateServiceAccountConfig) (*api.ServiceAccountResult, error)
+	DeactivateServiceAccount(string) error
 	GetSkillContent() (string, error)
 	GetSkillSnapshot() (*api.SkillSnapshot, error)
 	GetSkillLatestVersion() (string, error)

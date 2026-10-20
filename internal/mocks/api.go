@@ -10,6 +10,11 @@ import (
 type API struct {
 	MockAccessToken                             func() (string, error)
 	MockGetPermissionCatalog                    func(api.GetPermissionCatalogConfig) (*api.PermissionCatalog, error)
+	MockListServiceAccounts                     func(api.ListServiceAccountsConfig) (*api.ListServiceAccountsResult, error)
+	MockShowServiceAccount                      func(string) (*api.ServiceAccountResult, error)
+	MockCreateServiceAccount                    func(api.CreateServiceAccountConfig) (*api.CreateServiceAccountResult, error)
+	MockUpdateServiceAccount                    func(api.UpdateServiceAccountConfig) (*api.ServiceAccountResult, error)
+	MockDeactivateServiceAccount                func(string) error
 	MockDisableApp                              func(string) error
 	MockEnableApp                               func(string) error
 	MockBillingUsage                            func(string) (*api.BillingUsageResult, error)
