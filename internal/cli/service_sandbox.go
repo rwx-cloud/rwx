@@ -2224,6 +2224,11 @@ func (s Service) syncLocalChangesToSandbox(connection *sandboxConnection, jsonMo
 	} else {
 		checkoutCommand = fmt.Sprintf("%s checkout -f -B %s %s >/dev/null 2>&1 && %s reset --hard %s >/dev/null 2>&1", gitCommand, quoteShellArg(branch), head, gitCommand, head)
 	}
+	// A forced checkout rewrites every file whose index stat data is stale, even
+	// when the content already matches, and file watchers in the sandbox see the
+	// new mtimes as a full-tree change. Refresh first; its exit status only
+	// reports whether the tree is dirty.
+	checkoutCommand = gitCommand + " update-index -q --refresh >/dev/null 2>&1; " + checkoutCommand
 	checkoutExitCode, checkoutErr := connection.client.ExecuteCommand(sandboxWorktreeRootCommand(checkoutCommand))
 	if checkoutErr != nil {
 		checkoutErr = errors.Wrap(checkoutErr, "failed to reset sandbox to local git state")
@@ -2640,7 +2645,7 @@ func (connection *sandboxConnection) snapshotSandboxSyncRef(isNewSandbox bool, l
 
 	script := `index_tree=$(git write-tree) || exit 1; git update-ref -d refs/rwx-sync 2>/dev/null || true; `
 	script += stage
-	script += `git -c user.name=rwx -c user.email=rwx -c core.hooksPath=/dev/null commit --allow-empty --no-verify -m rwx-sync >/dev/null 2>&1 && git update-ref refs/rwx-sync HEAD && git reset --mixed HEAD~1 >/dev/null 2>&1 && git read-tree "$index_tree"`
+	script += `git -c user.name=rwx -c user.email=rwx -c core.hooksPath=/dev/null commit --allow-empty --no-verify -m rwx-sync >/dev/null 2>&1 && git update-ref refs/rwx-sync HEAD && git reset --mixed HEAD~1 >/dev/null 2>&1 && git read-tree -m "$index_tree"`
 
 	_, _ = connection.client.ExecuteCommand("__rwx_sandbox_sync_start__")
 	exitCode, err := connection.client.ExecuteCommand(sandboxWorktreeRootCommand(script))

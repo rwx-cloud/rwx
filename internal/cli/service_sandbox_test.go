@@ -2922,6 +2922,9 @@ func TestService_ExecSandbox_Sync(t *testing.T) {
 		require.Contains(t, commandText, "repo_root=$(git rev-parse --show-toplevel)")
 		require.Contains(t, commandText, "git fetch --prune origin")
 		require.Contains(t, commandText, "git checkout -f -B")
+		require.Contains(t, commandText, "git update-index -q --refresh >/dev/null 2>&1; ")
+		require.Less(t, strings.Index(commandText, "update-index -q --refresh"), strings.Index(commandText, "git checkout -f -B"), "the index must be refreshed before the forced checkout")
+		require.Contains(t, commandText, `git read-tree -m "$index_tree"`)
 		require.Contains(t, commandText, "feature/sync")
 		require.Contains(t, commandText, localHead)
 		require.Contains(t, commandText, "git write-tree")
@@ -3733,6 +3736,7 @@ func TestService_ExecSandbox_Sync(t *testing.T) {
 		commandText := strings.Join(commands, "\n")
 		require.Contains(t, commandText, "repo_root=$(git rev-parse --show-toplevel)")
 		require.Contains(t, commandText, "git checkout -f --detach")
+		require.Less(t, strings.Index(commandText, "update-index -q --refresh"), strings.Index(commandText, "git checkout -f --detach"), "the index must be refreshed before the forced checkout")
 		require.Contains(t, commandText, localHead)
 	})
 
