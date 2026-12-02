@@ -1,13 +1,17 @@
 package cli_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/distribution/reference"
 	"github.com/docker/cli/cli/config/types"
 	"github.com/rwx-cloud/rwx/internal/api"
 	"github.com/rwx-cloud/rwx/internal/cli"
+	"github.com/rwx-cloud/rwx/internal/errors"
 	"github.com/stretchr/testify/require"
 )
 
@@ -15,6 +19,90 @@ func ReferenceMustParse(t *testing.T, ref string) reference.Named {
 	parsed, err := reference.ParseNormalizedNamed(ref)
 	require.NoError(t, err)
 	return parsed
+}
+
+func TestService_ImagePreflightReadiness(t *testing.T) {
+	t.Run("waits through missing and pending status before starting one push", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := setupTest(t)
+			t.Setenv("RWX_PUSH_USERNAME", "user")
+			t.Setenv("RWX_PUSH_PASSWORD", "password")
+			start := time.Now()
+			s.mockAPI.MockTaskIDStatus = func(cfg api.TaskIDStatusConfig) (api.TaskStatusResult, error) {
+				require.Equal(t, "task-123", cfg.TaskID)
+				if time.Since(start) < 90*time.Second {
+					return api.TaskStatusResult{}, fmt.Errorf("task not ingested: %w", api.ErrNotFound)
+				}
+				if time.Since(start) < 3*time.Minute {
+					return api.TaskStatusResult{}, nil
+				}
+				return api.TaskStatusResult{
+					Status: &api.TaskStatus{Result: api.TaskStatusSucceeded}, Polling: api.PollingResult{Completed: true},
+				}, nil
+			}
+			pushes := 0
+			s.mockAPI.MockStartImagePush = func(cfg api.StartImagePushConfig) (api.StartImagePushResult, error) {
+				pushes++
+				require.GreaterOrEqual(t, time.Since(start), 3*time.Minute)
+				return api.StartImagePushResult{PushID: "push-123", RunURL: "https://example.com/run"}, nil
+			}
+
+			cfg, err := cli.NewImagePushConfig("task-123", []string{"registry.com/repo:tag"}, "zstd", true, false, func(string) error { return nil })
+			require.NoError(t, err)
+			result, err := s.service.ImagePush(cfg)
+			require.NoError(t, err)
+			require.Equal(t, "push-123", result.PushID)
+			require.Equal(t, 1, pushes)
+			require.Less(t, time.Since(start), 3*time.Minute+30*time.Second)
+		})
+	})
+
+	t.Run("stops missing task lookups at five minutes", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := setupTest(t)
+			t.Setenv("RWX_PUSH_USERNAME", "user")
+			t.Setenv("RWX_PUSH_PASSWORD", "password")
+			start := time.Now()
+			last := start
+			calls := 0
+			s.mockAPI.MockTaskIDStatus = func(cfg api.TaskIDStatusConfig) (api.TaskStatusResult, error) {
+				if calls > 0 {
+					require.Positive(t, time.Since(last))
+					require.LessOrEqual(t, time.Since(last), 30*time.Second)
+				}
+				last = time.Now()
+				calls++
+				return api.TaskStatusResult{}, api.ErrNotFound
+			}
+			cfg, err := cli.NewImagePushConfig("missing", []string{"registry.com/repo:tag"}, "zstd", true, false, func(string) error { return nil })
+			require.NoError(t, err)
+			result, err := s.service.ImagePush(cfg)
+			require.Nil(t, result)
+			require.ErrorIs(t, err, api.ErrNotFound)
+			require.ErrorIs(t, err, context.DeadlineExceeded)
+			require.ErrorContains(t, err, "timed out waiting for task missing")
+			require.Equal(t, 5*time.Minute, time.Since(start))
+			require.Greater(t, calls, 1)
+			require.Less(t, calls, 40)
+		})
+	})
+
+	t.Run("does not retry permission errors", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := setupTest(t)
+			t.Setenv("RWX_PUSH_USERNAME", "user")
+			t.Setenv("RWX_PUSH_PASSWORD", "password")
+			start := time.Now()
+			s.mockAPI.MockTaskIDStatus = func(cfg api.TaskIDStatusConfig) (api.TaskStatusResult, error) {
+				return api.TaskStatusResult{}, errors.ErrUnauthenticated
+			}
+			cfg, err := cli.NewImagePushConfig("task-123", []string{"registry.com/repo:tag"}, "zstd", true, false, func(string) error { return nil })
+			require.NoError(t, err)
+			_, err = s.service.ImagePush(cfg)
+			require.ErrorIs(t, err, errors.ErrUnauthenticated)
+			require.Zero(t, time.Since(start))
+		})
+	})
 }
 
 func TestService_ImagePush(t *testing.T) {

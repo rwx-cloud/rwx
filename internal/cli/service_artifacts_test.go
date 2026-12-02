@@ -3,10 +3,13 @@ package cli_test
 import (
 	"archive/tar"
 	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/pkg/errors"
@@ -15,8 +18,122 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestService_ArtifactReadiness(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		all     bool
+		taskKey string
+	}{
+		{name: "single artifact by ID"},
+		{name: "single artifact by task key", taskKey: "build"},
+		{name: "all artifacts by ID", all: true},
+		{name: "all artifacts by task key", all: true, taskKey: "build"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				s := setupTest(t)
+				s.service.StderrIsTTY = true
+				s.service.Stderr = io.Discard
+				start := time.Now()
+				content := []byte("artifact ready\n")
+				tarBytes := createTestTar(t, map[string][]byte{"result.txt": content})
+				fetch := func() (api.ArtifactDownloadRequestResult, error) {
+					if time.Since(start) < 90*time.Second {
+						return api.ArtifactDownloadRequestResult{}, errors.Wrap(api.ErrNotFound, "task not ingested")
+					}
+					if time.Since(start) < 3*time.Minute {
+						backoffMs := int(time.Hour / time.Millisecond)
+						return api.ArtifactDownloadRequestResult{Polling: &api.PollingResult{BackoffMs: &backoffMs}}, nil
+					}
+					return api.ArtifactDownloadRequestResult{
+						URL: "https://example.com/artifact", Filename: "result.tar", Kind: "file", Key: "result",
+					}, nil
+				}
+				fetchAll := func() (api.ArtifactDownloadsResult, error) {
+					result, err := fetch()
+					return api.ArtifactDownloadsResult{
+						ArtifactDownloads: []api.ArtifactDownloadRequestResult{result}, Polling: result.Polling,
+					}, err
+				}
+				s.mockAPI.MockGetArtifactDownloadRequest = func(taskID, key string) (api.ArtifactDownloadRequestResult, error) {
+					require.Equal(t, "task-123", taskID)
+					require.Equal(t, "result", key)
+					return fetch()
+				}
+				s.mockAPI.MockGetArtifactDownloadRequestByTaskKey = func(runID, taskKey, key string) (api.ArtifactDownloadRequestResult, error) {
+					require.Equal(t, "run-123", runID)
+					require.Equal(t, "build", taskKey)
+					require.Equal(t, "result", key)
+					return fetch()
+				}
+				s.mockAPI.MockGetAllArtifactDownloadRequestsResult = func(taskID string) (api.ArtifactDownloadsResult, error) {
+					require.Equal(t, "task-123", taskID)
+					return fetchAll()
+				}
+				s.mockAPI.MockGetAllArtifactDownloadRequestsByTaskKeyResult = func(runID, taskKey string) (api.ArtifactDownloadsResult, error) {
+					require.Equal(t, "run-123", runID)
+					require.Equal(t, "build", taskKey)
+					return fetchAll()
+				}
+				s.mockAPI.MockDownloadArtifact = func(request api.ArtifactDownloadRequestResult) ([]byte, error) {
+					return tarBytes, nil
+				}
+
+				var outputFiles []string
+				if tc.all {
+					result, err := s.service.DownloadAllArtifacts(cli.DownloadAllArtifactsConfig{
+						TaskID: "task-123", RunID: "run-123", TaskKey: tc.taskKey, Output: s.tmp,
+					})
+					require.NoError(t, err)
+					outputFiles = result.OutputFiles
+				} else {
+					result, err := s.service.DownloadArtifact(cli.DownloadArtifactConfig{
+						TaskID: "task-123", RunID: "run-123", TaskKey: tc.taskKey, ArtifactKey: "result", Output: s.tmp,
+					})
+					require.NoError(t, err)
+					outputFiles = result.OutputFiles
+				}
+				require.Len(t, outputFiles, 1)
+				actual, err := os.ReadFile(outputFiles[0])
+				require.NoError(t, err)
+				require.Equal(t, content, actual)
+				require.GreaterOrEqual(t, time.Since(start), 3*time.Minute)
+				require.Less(t, time.Since(start), 3*time.Minute+30*time.Second)
+			})
+		})
+	}
+}
+
+func TestService_ArtifactReadinessDeadline(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := setupTest(t)
+		s.service.StderrIsTTY = true
+		s.service.Stderr = io.Discard
+		start := time.Now()
+		s.mockAPI.MockGetArtifactDownloadRequest = func(taskID, key string) (api.ArtifactDownloadRequestResult, error) {
+			if time.Since(start) < 150*time.Second {
+				return api.ArtifactDownloadRequestResult{}, api.ErrNotFound
+			}
+			backoffMs := int(time.Hour / time.Millisecond)
+			return api.ArtifactDownloadRequestResult{Polling: &api.PollingResult{BackoffMs: &backoffMs}}, nil
+		}
+
+		result, err := s.service.DownloadArtifact(cli.DownloadArtifactConfig{
+			TaskID: "task-123", ArtifactKey: "result", Output: s.tmp,
+		})
+		require.Nil(t, result)
+		require.ErrorIs(t, err, api.ErrNotFound)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.ErrorContains(t, err, "timed out waiting for readiness")
+		require.Equal(t, 5*time.Minute, time.Since(start))
+	})
+}
+
 func TestService_DownloadArtifact(t *testing.T) {
 	t.Run("when the artifact is not found", func(t *testing.T) {
+		restore := cli.SetArtifactReadyMaxWaitForTest(20 * time.Millisecond)
+		defer restore()
+
 		s := setupTest(t)
 
 		s.mockAPI.MockGetArtifactDownloadRequest = func(taskId, artifactKey string) (api.ArtifactDownloadRequestResult, error) {
@@ -33,6 +150,8 @@ func TestService_DownloadArtifact(t *testing.T) {
 
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "Artifact my-artifact for task task-123 not found")
+		require.ErrorIs(t, err, api.ErrNotFound)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
 	})
 
 	t.Run("polls while the task is in progress, then downloads once ready", func(t *testing.T) {
@@ -826,6 +945,9 @@ func TestService_DownloadAllArtifacts(t *testing.T) {
 			return nil, api.ErrNotFound
 		}
 
+		restore := cli.SetArtifactReadyMaxWaitForTest(20 * time.Millisecond)
+		defer restore()
+
 		_, err := s.service.DownloadAllArtifacts(cli.DownloadAllArtifactsConfig{
 			TaskID: "task-999",
 			Output: s.tmp,
@@ -833,6 +955,8 @@ func TestService_DownloadAllArtifacts(t *testing.T) {
 
 		require.Error(t, err)
 		require.Contains(t, err.Error(), "Artifacts for task task-999 not found")
+		require.ErrorIs(t, err, api.ErrNotFound)
+		require.ErrorIs(t, err, context.DeadlineExceeded)
 	})
 
 	t.Run("when GetAllArtifactDownloadRequests fails with other error", func(t *testing.T) {
