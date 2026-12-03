@@ -148,34 +148,22 @@ func (s Service) ImagePush(config ImagePushConfig) (pushResult *ImagePushResult,
 		)
 	}
 
-	taskStatusTimeout, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-
-	succeeded := false
-	for !succeeded {
-		select {
-		case <-taskStatusTimeout.Done():
-			stopStartSpinner()
-			return nil, fmt.Errorf("timed out waiting for task %s to complete", config.TaskID)
-		default:
+	var taskStatus api.TaskStatusResult
+	err := s.waitForReadiness("", func() (*api.PollingResult, error) {
+		var err error
+		taskStatus, err = s.APIClient.TaskIDStatus(api.TaskIDStatusConfig{TaskID: config.TaskID})
+		return &taskStatus.Polling, err
+	})
+	if err != nil {
+		stopStartSpinner()
+		if errors.Is(err, context.DeadlineExceeded) {
+			return nil, fmt.Errorf("timed out waiting for task %s to complete: %w", config.TaskID, err)
 		}
-
-		result, err := s.APIClient.TaskIDStatus(api.TaskIDStatusConfig{TaskID: config.TaskID})
-		if err != nil {
-			stopStartSpinner()
-			return nil, fmt.Errorf("failed to get task status: %w", err)
-		}
-
-		if result.Polling.Completed {
-			if result.Status != nil && result.Status.Result == api.TaskStatusSucceeded {
-				succeeded = true
-			} else {
-				stopStartSpinner()
-				return nil, fmt.Errorf("task failed")
-			}
-		} else {
-			time.Sleep(time.Duration(*result.Polling.BackoffMs) * time.Millisecond)
-		}
+		return nil, fmt.Errorf("failed to get task status: %w", err)
+	}
+	if taskStatus.Status == nil || taskStatus.Status.Result != api.TaskStatusSucceeded {
+		stopStartSpinner()
+		return nil, fmt.Errorf("task failed")
 	}
 
 	result, err := s.APIClient.StartImagePush(request)
