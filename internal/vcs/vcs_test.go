@@ -107,6 +107,29 @@ func TestNewPrefersAGitRepositoryNestedInAJJWorkspace(t *testing.T) {
 	require.IsType(t, &jj.Client{}, vcs.New(outer))
 }
 
+// From jj 0.46 a secondary workspace of a colocated repo gets its own Git
+// worktree, so without jj on PATH the git backend still finds the repository.
+// This will fail if the workspace is created with --no-colocate: with only .jj
+// present, git finds no repository and runs silently use the default branch.
+func TestNewSelectsGitForAColocatedSecondaryWorkspaceWhenJJIsNotOnPath(t *testing.T) {
+	main := jjRepo(t, true)
+	workspace := filepath.Join(filepath.Dir(main), "feature")
+	mustRun(t, main, "jj", "--no-pager", "--quiet", "workspace", "add", workspace)
+	require.DirExists(t, filepath.Join(workspace, ".jj"))
+	require.FileExists(t, filepath.Join(workspace, ".git"), "colocated workspaces get a git worktree")
+
+	gitPath, err := exec.LookPath("git")
+	require.NoError(t, err)
+	onlyGit := t.TempDir()
+	require.NoError(t, os.Symlink(gitPath, filepath.Join(onlyGit, "git")))
+	t.Setenv("PATH", onlyGit)
+
+	client := vcs.New(workspace)
+	require.IsType(t, &git.Client{}, client)
+	require.Empty(t, client.MissingDependency())
+	require.Equal(t, workspace, client.GetTopLevel())
+}
+
 func TestNewSelectsGitForGitRepositories(t *testing.T) {
 	root := isolate(t)
 	mustRun(t, root, "git", "init", "-q")
