@@ -162,8 +162,13 @@ func TestGetTopLevel(t *testing.T) {
 func TestMissingDependency(t *testing.T) {
 	requireJJ(t)
 
-	require.Equal(t, "jj", (&jj.Client{Binary: "jj-not-installed", GitBinary: "git"}).MissingDependency())
-	require.Equal(t, "git", (&jj.Client{Binary: "jj", GitBinary: "git-not-installed"}).MissingDependency())
+	missingJJ := (&jj.Client{Binary: "jj-not-installed", GitBinary: "git"}).MissingDependency()
+	require.Equal(t, "jj", missingJJ.Name)
+	require.Contains(t, missingJJ.Hint, "jj workspace add --colocate")
+
+	missingGit := (&jj.Client{Binary: "jj", GitBinary: "git-not-installed"}).MissingDependency()
+	require.Equal(t, "git", missingGit.Name)
+	require.Empty(t, missingGit.Hint)
 }
 
 func TestGetBranch(t *testing.T) {

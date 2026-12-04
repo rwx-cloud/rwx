@@ -118,7 +118,7 @@ func TestService_InitiatingRunPatch(t *testing.T) {
 
 	t.Run("when git is not installed", func(t *testing.T) {
 		s := setupTest(t)
-		s.mockVCS.MockMissingDependency = "git"
+		s.mockVCS.MockMissingDependency = &vcs.MissingDependencyError{Name: "git"}
 		s.mockVCS.MockIsInsideWorkTree = false
 
 		rwxDir := filepath.Join(s.tmp, ".rwx")
@@ -155,11 +155,12 @@ func TestService_InitiatingRunPatch(t *testing.T) {
 			MintFilePath: definitionsFile,
 		})
 		require.NoError(t, err)
+		require.NotContains(t, s.mockStderr.String(), "Warning:")
 	})
 
 	t.Run("when the backend names a different missing dependency", func(t *testing.T) {
 		s := setupTest(t)
-		s.mockVCS.MockMissingDependency = "jj"
+		s.mockVCS.MockMissingDependency = &vcs.MissingDependencyError{Name: "jj", Hint: "install jj"}
 		s.mockVCS.MockIsInsideWorkTree = false
 
 		rwxDir := filepath.Join(s.tmp, ".rwx")
@@ -189,6 +190,7 @@ func TestService_InitiatingRunPatch(t *testing.T) {
 			MintFilePath: definitionsFile,
 		})
 		require.NoError(t, err)
+		require.Contains(t, s.mockStderr.String(), "Warning: install jj")
 	})
 
 	t.Run("when not in a source code repository", func(t *testing.T) {

@@ -19,6 +19,18 @@ func ConfiguredRemote() string {
 	return defaultRemote
 }
 
+// MissingDependencyError names an executable a backend needs but cannot find.
+// Hint, when set, is shown to the user because the run would otherwise quietly
+// leave out their local changes.
+type MissingDependencyError struct {
+	Name string
+	Hint string
+}
+
+func (e *MissingDependencyError) Error() string {
+	return e.Name + " is not installed"
+}
+
 // MissingRemoteError reports that the configured remote does not exist.
 func MissingRemoteError(remote string) error {
 	return fmt.Errorf("no git remote named '%s' is configured (set RWX_GIT_REMOTE to use a different remote)", remote)

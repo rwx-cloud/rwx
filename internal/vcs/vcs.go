@@ -18,6 +18,7 @@ type (
 	DirtyPatches            = vcstypes.DirtyPatches
 	PushRefOptions          = vcstypes.PushRefOptions
 	PatchError              = vcstypes.PatchError
+	MissingDependencyError  = vcstypes.MissingDependencyError
 )
 
 var (
@@ -27,9 +28,9 @@ var (
 )
 
 type Client interface {
-	// MissingDependency names the executable the backend needs but cannot
-	// find, or "" when everything is present.
-	MissingDependency() string
+	// MissingDependency reports the executable the backend needs but cannot
+	// find, or nil when everything is present.
+	MissingDependency() *MissingDependencyError
 	IsInsideWorkTree() bool
 	GetTopLevel() string
 	// GetBranch returns the branch naming the current position, or "" when
@@ -67,19 +68,17 @@ const (
 )
 
 // New picks the backend for dir. RWX_VCS forces one; otherwise the innermost
-// repository wins, with jj taking the tie in a colocated repo. Detection reads
-// the filesystem rather than spawning either tool, since most commands never
-// touch version control.
+// repository wins, with jj taking the tie in a colocated repo. Without jj on
+// PATH git takes the tie, but a jj repo with no .git of its own (a
+// non-colocated workspace) still selects jj, so jj is reported missing instead
+// of git silently finding no repository. Detection reads the filesystem rather
+// than spawning either tool, since most commands never touch version control.
 func New(dir string) Client {
 	switch strings.ToLower(strings.TrimSpace(os.Getenv("RWX_VCS"))) {
 	case "git":
 		return newGit(dir)
 	case "jj":
 		return newJJ(dir)
-	}
-
-	if !jjAvailable() {
-		return newGit(dir)
 	}
 
 	jjRoot := nearestRoot(dir, ".jj")
@@ -89,6 +88,10 @@ func New(dir string) Client {
 
 	gitRoot := nearestRoot(dir, ".git")
 	if gitRoot != "" && isProperSubpath(jjRoot, gitRoot) {
+		return newGit(dir)
+	}
+
+	if !jjAvailable() && gitRoot == jjRoot {
 		return newGit(dir)
 	}
 

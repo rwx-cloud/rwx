@@ -107,6 +107,61 @@ func TestNewPrefersAGitRepositoryNestedInAJJWorkspace(t *testing.T) {
 	require.IsType(t, &jj.Client{}, vcs.New(outer))
 }
 
+// From jj 0.46 a secondary workspace of a colocated repo gets its own Git
+// worktree, so without jj on PATH the git backend still finds the repository.
+// This will fail if the workspace is created with --no-colocate: with only .jj
+// present, jj is selected and reported missing instead (see the next test).
+func TestNewSelectsGitForAColocatedSecondaryWorkspaceWhenJJIsNotOnPath(t *testing.T) {
+	main := jjRepo(t, true)
+	workspace := filepath.Join(filepath.Dir(main), "feature")
+	mustRun(t, main, "jj", "--no-pager", "--quiet", "workspace", "add", workspace)
+	require.DirExists(t, filepath.Join(workspace, ".jj"))
+	require.FileExists(t, filepath.Join(workspace, ".git"), "colocated workspaces get a git worktree")
+
+	hideJJ(t)
+
+	client := vcs.New(workspace)
+	require.IsType(t, &git.Client{}, client)
+	require.Empty(t, client.MissingDependency())
+	require.Equal(t, workspace, client.GetTopLevel())
+}
+
+// A non-colocated workspace (the only kind before jj 0.46) has no .git, so git
+// would find no repository and the run would silently use the default branch.
+func TestNewSelectsJJForANonColocatedSecondaryWorkspaceWhenJJIsNotOnPath(t *testing.T) {
+	main := jjRepo(t, true)
+	workspace := filepath.Join(filepath.Dir(main), "feature")
+	mustRun(t, main, "jj", "--no-pager", "--quiet", "workspace", "add", "--no-colocate", workspace)
+	require.DirExists(t, filepath.Join(workspace, ".jj"))
+	require.NoFileExists(t, filepath.Join(workspace, ".git"))
+
+	hideJJ(t)
+
+	client := vcs.New(workspace)
+	require.IsType(t, &jj.Client{}, client)
+	require.Equal(t, "jj", client.MissingDependency().Name)
+}
+
+// A colocated repo keeps working through git when jj is not on PATH.
+func TestNewSelectsGitForAColocatedRepositoryWhenJJIsNotOnPath(t *testing.T) {
+	root := jjRepo(t, true)
+
+	hideJJ(t)
+
+	require.IsType(t, &git.Client{}, vcs.New(root))
+}
+
+// hideJJ leaves only git on PATH.
+func hideJJ(t *testing.T) {
+	t.Helper()
+
+	gitPath, err := exec.LookPath("git")
+	require.NoError(t, err)
+	onlyGit := t.TempDir()
+	require.NoError(t, os.Symlink(gitPath, filepath.Join(onlyGit, "git")))
+	t.Setenv("PATH", onlyGit)
+}
+
 func TestNewSelectsGitForGitRepositories(t *testing.T) {
 	root := isolate(t)
 	mustRun(t, root, "git", "init", "-q")

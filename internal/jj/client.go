@@ -126,15 +126,20 @@ func quoteRevsetString(s string) string {
 	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
 }
 
+const missingJJHint = "this is a jj workspace, but jj is not installed, so the run will not include your local changes and will use the remote default branch.\nInstall jj, or with jj 0.46+ recreate the workspace with `jj workspace add --colocate` so it gets a .git that rwx can use."
+
 // The jj backend reaches the object store through git, so both are required.
-func (c *Client) MissingDependency() string {
+func (c *Client) MissingDependency() *vcstypes.MissingDependencyError {
 	if _, err := exec.LookPath(c.Binary); err != nil {
-		return "jj"
+		// vcs.New only selects jj without jj on PATH when the workspace has no
+		// .git for the git backend to use, so the user is in a repository whose
+		// local changes the run would silently leave out.
+		return &vcstypes.MissingDependencyError{Name: "jj", Hint: missingJJHint}
 	}
 	if _, err := exec.LookPath(c.GitBinary); err != nil {
-		return "git"
+		return &vcstypes.MissingDependencyError{Name: "git"}
 	}
-	return ""
+	return nil
 }
 
 func (c *Client) IsInsideWorkTree() bool {

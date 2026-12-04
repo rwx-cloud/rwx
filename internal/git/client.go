@@ -14,13 +14,13 @@ type Client struct {
 	Dir    string
 }
 
-// MissingDependency returns the name of the executable this backend needs but
-// cannot find, or "" when everything is present.
-func (c *Client) MissingDependency() string {
+// MissingDependency reports the executable this backend needs but cannot find,
+// or nil when everything is present.
+func (c *Client) MissingDependency() *vcstypes.MissingDependencyError {
 	if _, err := exec.LookPath(c.Binary); err != nil {
-		return "git"
+		return &vcstypes.MissingDependencyError{Name: "git"}
 	}
-	return ""
+	return nil
 }
 
 func (c *Client) IsInsideWorkTree() bool {

@@ -29,7 +29,7 @@ type VCS struct {
 	MockApplyPatch             func(patch []byte) *exec.Cmd
 	MockApplyPatchReject       func(patch []byte) *exec.Cmd
 	MockIsInsideWorkTree       bool
-	MockMissingDependency      string
+	MockMissingDependency      *vcs.MissingDependencyError
 	MockGetShortHead           string
 	MockIsAncestor             func(candidateSHA, headRef string) bool
 }
@@ -132,7 +132,7 @@ func (c *VCS) IsInsideWorkTree() bool {
 	return c.MockIsInsideWorkTree
 }
 
-func (c *VCS) MissingDependency() string {
+func (c *VCS) MissingDependency() *vcs.MissingDependencyError {
 	return c.MockMissingDependency
 }
 
