@@ -162,8 +162,8 @@ func TestGetTopLevel(t *testing.T) {
 func TestMissingDependency(t *testing.T) {
 	requireJJ(t)
 
-	require.Equal(t, "jj", (&jj.Client{Binary: "jj-not-installed", GitBinary: "git"}).MissingDependency())
-	require.Equal(t, "git", (&jj.Client{Binary: "jj", GitBinary: "git-not-installed"}).MissingDependency())
+	require.Equal(t, "jj", (&jj.Client{Binary: "jj-not-installed", GitBinary: "git"}).MissingDependency().Name)
+	require.Equal(t, "git", (&jj.Client{Binary: "jj", GitBinary: "git-not-installed"}).MissingDependency().Name)
 }
 
 func TestGetBranch(t *testing.T) {

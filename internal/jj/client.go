@@ -127,14 +127,14 @@ func quoteRevsetString(s string) string {
 }
 
 // The jj backend reaches the object store through git, so both are required.
-func (c *Client) MissingDependency() string {
+func (c *Client) MissingDependency() *vcstypes.MissingDependencyError {
 	if _, err := exec.LookPath(c.Binary); err != nil {
-		return "jj"
+		return &vcstypes.MissingDependencyError{Name: "jj"}
 	}
 	if _, err := exec.LookPath(c.GitBinary); err != nil {
-		return "git"
+		return &vcstypes.MissingDependencyError{Name: "git"}
 	}
-	return ""
+	return nil
 }
 
 func (c *Client) IsInsideWorkTree() bool {

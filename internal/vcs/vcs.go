@@ -18,6 +18,7 @@ type (
 	DirtyPatches            = vcstypes.DirtyPatches
 	PushRefOptions          = vcstypes.PushRefOptions
 	PatchError              = vcstypes.PatchError
+	MissingDependencyError  = vcstypes.MissingDependencyError
 )
 
 var (
@@ -27,9 +28,9 @@ var (
 )
 
 type Client interface {
-	// MissingDependency names the executable the backend needs but cannot
-	// find, or "" when everything is present.
-	MissingDependency() string
+	// MissingDependency reports the executable the backend needs but cannot
+	// find, or nil when everything is present.
+	MissingDependency() *MissingDependencyError
 	IsInsideWorkTree() bool
 	GetTopLevel() string
 	// GetBranch returns the branch naming the current position, or "" when
