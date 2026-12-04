@@ -1211,7 +1211,10 @@ func (s Service) prepareSandboxOperation(cfg sandboxOperationConfig) (result *sy
 			if missing.Hint != "" {
 				hint = "\n" + missing.Hint
 			}
-			return nil, fmt.Errorf("sandbox push requires a repository with a resolvable working copy: %w%s", missing, hint)
+			return nil, errors.WrapSentinel(
+				fmt.Errorf("sandbox push requires a repository with a resolvable working copy: %w%s", missing, hint),
+				errors.ErrMissingDependency,
+			)
 		}
 		if _, err := s.VCSClient.GetHeadCommit(); err != nil {
 			return nil, errors.Wrap(err, "sandbox push requires a repository with a resolvable working copy")

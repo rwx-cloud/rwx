@@ -2418,6 +2418,7 @@ func TestService_ExecSandbox_Sync(t *testing.T) {
 		require.Contains(t, err.Error(), "sandbox push requires a repository with a resolvable working copy: jj is not installed\ninstall jj")
 		var missing *vcs.MissingDependencyError
 		require.ErrorAs(t, err, &missing)
+		require.ErrorIs(t, err, errors.ErrMissingDependency)
 	})
 
 	t.Run("syncs changes", func(t *testing.T) {

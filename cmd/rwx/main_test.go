@@ -42,6 +42,7 @@ func TestClassifyError(t *testing.T) {
 		{"sandbox_setup_failure", errors.ErrSandboxSetupFailure, "sandbox_setup_failure"},
 		{"sandbox_no_git_dir", errors.ErrSandboxNoGitDir, "sandbox_no_git_dir"},
 		{"shallow_clone", errors.ErrShallowClone, "shallow_clone"},
+		{"missing_dependency", errors.ErrMissingDependency, "missing_dependency"},
 		{"debug_session_selection", &api.DebugSessionSelectionError{}, "bad_request"},
 		{"debug_session_not_connectable", &api.DebugSessionNotConnectableError{}, "bad_request"},
 		{"debug_session_requires_task", &api.DebugSessionRequiresTaskError{}, "bad_request"},
