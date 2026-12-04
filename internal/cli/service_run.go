@@ -197,6 +197,9 @@ func (s Service) InitiateRun(cfg InitiateRunConfig) (*api.InitiateRunResult, err
 		// Name the executable that's actually missing: the jj backend shells out
 		// to git for the object store, so either one can be the culprit.
 		errorMessage = missingDependency.Error()
+		if missingDependency.Hint != "" {
+			fmt.Fprintf(s.Stderr, "Warning: %s\n\n", missingDependency.Hint)
+		}
 	} else if !insideRepository {
 		errorMessage = "You are not in a source code repository"
 	}

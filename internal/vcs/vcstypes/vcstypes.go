@@ -20,8 +20,11 @@ func ConfiguredRemote() string {
 }
 
 // MissingDependencyError names an executable a backend needs but cannot find.
+// Hint, when set, is shown to the user because the run would otherwise quietly
+// leave out their local changes.
 type MissingDependencyError struct {
 	Name string
+	Hint string
 }
 
 func (e *MissingDependencyError) Error() string {
