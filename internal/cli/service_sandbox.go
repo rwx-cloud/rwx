@@ -1206,6 +1206,16 @@ func (s Service) prepareSandboxOperation(cfg sandboxOperationConfig) (result *sy
 	// Fail before a sandbox is selected or created when there is nothing to
 	// push. The head itself is resolved again at sync time.
 	if !cfg.SkipSync {
+		if missing := s.VCSClient.MissingDependency(); missing != nil {
+			hint := ""
+			if missing.Hint != "" {
+				hint = "\n" + missing.Hint
+			}
+			return nil, errors.WrapSentinel(
+				fmt.Errorf("sandbox push requires a repository with a resolvable working copy: %w%s", missing, hint),
+				errors.ErrMissingDependency,
+			)
+		}
 		if _, err := s.VCSClient.GetHeadCommit(); err != nil {
 			return nil, errors.Wrap(err, "sandbox push requires a repository with a resolvable working copy")
 		}

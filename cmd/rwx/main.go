@@ -204,6 +204,8 @@ func classifyError(err error) string {
 		return "sandbox_no_git_dir"
 	case errors.Is(err, internalerrors.ErrShallowClone):
 		return "shallow_clone"
+	case errors.Is(err, internalerrors.ErrMissingDependency):
+		return "missing_dependency"
 	default:
 		return "unknown"
 	}
