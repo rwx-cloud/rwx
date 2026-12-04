@@ -2398,6 +2398,28 @@ func TestService_ExecSandbox_Sync(t *testing.T) {
 		require.Contains(t, err.Error(), "not a git repository")
 	})
 
+	t.Run("fails with the backend's hint when a VCS dependency is missing", func(t *testing.T) {
+		setup := setupTest(t)
+
+		setup.mockVCS.MockMissingDependency = &vcs.MissingDependencyError{Name: "jj", Hint: "install jj"}
+		setup.mockVCS.MockGetHeadCommit = func() (string, error) {
+			require.FailNow(t, "the head should not be resolved without the backend's executable")
+			return "", nil
+		}
+
+		_, err := setup.service.ExecSandbox(cli.ExecSandboxConfig{
+			ConfigFile: setup.absConfig(".rwx/sandbox.yml"),
+			Command:    []string{"echo", "hello"},
+			RunID:      "run-missing-jj",
+			Json:       true,
+		})
+
+		require.Error(t, err)
+		require.Contains(t, err.Error(), "sandbox push requires a repository with a resolvable working copy: jj is not installed\ninstall jj")
+		var missing *vcs.MissingDependencyError
+		require.ErrorAs(t, err, &missing)
+	})
+
 	t.Run("syncs changes", func(t *testing.T) {
 		setup := setupTest(t)
 

@@ -198,7 +198,7 @@ func (s Service) InitiateRun(cfg InitiateRunConfig) (*api.InitiateRunResult, err
 		// to git for the object store, so either one can be the culprit.
 		errorMessage = missingDependency.Error()
 		if missingDependency.Hint != "" {
-			fmt.Fprintf(s.Stderr, "Warning: %s\n\n", missingDependency.Hint)
+			fmt.Fprintf(s.Stderr, "Warning: %s, so the run will not include your local changes and will use the remote default branch.\n%s\n\n", missingDependency.Error(), missingDependency.Hint)
 		}
 	} else if !insideRepository {
 		errorMessage = "You are not in a source code repository"

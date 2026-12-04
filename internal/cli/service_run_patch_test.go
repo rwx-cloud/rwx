@@ -190,7 +190,7 @@ func TestService_InitiatingRunPatch(t *testing.T) {
 			MintFilePath: definitionsFile,
 		})
 		require.NoError(t, err)
-		require.Contains(t, s.mockStderr.String(), "Warning: install jj")
+		require.Contains(t, s.mockStderr.String(), "Warning: jj is not installed, so the run will not include your local changes and will use the remote default branch.\ninstall jj")
 	})
 
 	t.Run("when not in a source code repository", func(t *testing.T) {
