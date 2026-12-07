@@ -73,16 +73,11 @@ assert_sandbox_rewrote committed committed-after-push \
   "a push with nothing new after a commit rewrites nothing"
 
 # A change made in the sandbox is pulled back. Locally, only that file changes.
-sleep 1
 touch "$marker"
-sleep 1
 "${RWX_CLI}" sandbox exec --id "$SANDBOX_RUN_ID" -- sh -c 'echo "# Sandbox change" >> LICENSE' >/dev/null
 
-locally_rewritten=$(git ls-files -z | while IFS= read -r -d '' file; do
-  if [ "$file" -nt "$marker" ]; then
-    echo "$file"
-  fi
-done)
+# find compares below one second, which test's -nt does not in every bash.
+locally_rewritten=$(git ls-files -z | xargs -0 sh -c 'find "$@" -newer "$0"' "$marker")
 if [ "$locally_rewritten" != "LICENSE" ]; then
   echo "FAIL: pulling one changed file should rewrite only that file locally"
   echo "locally rewritten files (first 20 of $(echo "$locally_rewritten" | grep -c .)):"
