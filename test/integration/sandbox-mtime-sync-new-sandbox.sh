@@ -9,10 +9,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 source "${SCRIPT_DIR}/sandbox-helpers.sh"
 
 cleanup() {
-  git restore --staged --worktree go.mod
+  set +e
   if [ -n "${SANDBOX_RUN_ID:-}" ]; then
-    "${RWX_CLI}" sandbox stop --id "$SANDBOX_RUN_ID" >/dev/null 2>&1 || true
+    "${RWX_CLI}" sandbox stop --id "$SANDBOX_RUN_ID" >/dev/null 2>&1
   fi
+  git restore --staged --worktree go.mod
 }
 trap cleanup EXIT
 

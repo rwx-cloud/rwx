@@ -12,13 +12,14 @@ start_head=$(git rev-parse HEAD)
 marker=$(mktemp)
 
 cleanup() {
+  set +e
+  if [ -n "${SANDBOX_RUN_ID:-}" ]; then
+    "${RWX_CLI}" sandbox background stop --id "$SANDBOX_RUN_ID" --key "$background_key" >/dev/null 2>&1
+    "${RWX_CLI}" sandbox stop --id "$SANDBOX_RUN_ID" >/dev/null 2>&1
+  fi
   rm -f "$marker"
   git reset -q --soft "$start_head"
   git restore --staged --worktree go.mod LICENSE
-  if [ -n "${SANDBOX_RUN_ID:-}" ]; then
-    "${RWX_CLI}" sandbox background stop --id "$SANDBOX_RUN_ID" --key "$background_key" >/dev/null 2>&1 || true
-    "${RWX_CLI}" sandbox stop --id "$SANDBOX_RUN_ID" >/dev/null 2>&1 || true
-  fi
 }
 trap cleanup EXIT
 
