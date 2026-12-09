@@ -3812,6 +3812,80 @@ func TestService_ExecSandbox_Sync(t *testing.T) {
 		require.Contains(t, err.Error(), "remote rejected push")
 	})
 
+	t.Run("suggests fetch-full-depth only when the sandbox clone is shallow", func(t *testing.T) {
+		unpackErr := fmt.Errorf("git push failed: remote: fatal: unresolved deltas left after unpacking\n ! [remote rejected] HEAD -> refs/rwx/sync-push (unpacker error)")
+		shallowUpdateErr := fmt.Errorf("git push failed: ! [remote rejected] HEAD -> refs/rwx/sync-push (shallow update not allowed)")
+
+		cases := []struct {
+			name           string
+			pushErr        error
+			sandboxShallow string
+			contains       []string
+			notContains    []string
+		}{
+			{"unpack error in shallow sandbox", unpackErr, "true", []string{"sandbox's git clone is shallow", "fetch-full-depth: true"}, nil},
+			{"unpack error in full-depth sandbox", unpackErr, "false", []string{"failed to push git commits to sandbox", "unpacker error"}, []string{"fetch-full-depth"}},
+			{"unpack error when depth check fails", unpackErr, "", []string{"fetch-full-depth: true"}, nil},
+			{"shallow local clone, shallow sandbox", shallowUpdateErr, "true", []string{"git fetch --unshallow", "fetch-full-depth: true"}, nil},
+			{"shallow local clone, full-depth sandbox", shallowUpdateErr, "false", []string{"git fetch --unshallow"}, []string{"fetch-full-depth"}},
+		}
+
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				setup := setupTest(t)
+
+				setup.mockVCS.MockGetHead = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+				setup.mockVCS.MockGetBranch = "feature/shallow-advice"
+				setup.mockVCS.MockPushRef = func(opts vcs.PushRefOptions) error {
+					return tc.pushErr
+				}
+				setup.mockAPI.MockGetSandboxConnectionInfo = func(id, token string) (api.SandboxConnectionInfo, error) {
+					return api.SandboxConnectionInfo{
+						Sandboxable:    true,
+						Address:        "192.168.1.1:22",
+						PrivateUserKey: sandboxPrivateTestKey,
+						PublicHostKey:  sandboxPublicTestKey,
+					}, nil
+				}
+				setup.mockSSH.MockConnect = func(addr string, _ ssh.ClientConfig) error { return nil }
+				setup.mockSSH.MockExecuteCommand = func(cmd string) (int, error) {
+					switch {
+					case strings.Contains(cmd, "rev-parse --verify -q refs/rwx-sync"):
+						return 1, nil
+					case strings.Contains(cmd, "cat-file -e"):
+						return 1, nil
+					default:
+						return 0, nil
+					}
+				}
+				setup.mockSSH.MockExecuteCommandWithOutput = func(cmd string) (int, string, error) {
+					if strings.Contains(cmd, "rev-parse --is-shallow-repository") {
+						if tc.sandboxShallow == "" {
+							return 128, "", nil
+						}
+						return 0, tc.sandboxShallow + "\n", nil
+					}
+					return 0, "", nil
+				}
+
+				_, err := setup.service.ExecSandbox(cli.ExecSandboxConfig{
+					ConfigFile: setup.absConfig(".rwx/sandbox.yml"),
+					Command:    []string{"echo", "hello"},
+					RunID:      "run-shallow-advice",
+					Json:       true,
+				})
+
+				require.Error(t, err)
+				for _, s := range tc.contains {
+					require.Contains(t, err.Error(), s)
+				}
+				for _, s := range tc.notContains {
+					require.NotContains(t, err.Error(), s)
+				}
+			})
+		}
+	})
+
 	t.Run("fails when sandbox lacks commit after push", func(t *testing.T) {
 		setup := setupTest(t)
 

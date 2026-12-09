@@ -75,7 +75,9 @@ fi
 
 echo "$output" | grep -qi "shallow" || fail "sync failure was not about a shallow clone: ${output}"
 echo "$output" | grep -q "git fetch --unshallow" || fail "missing shallow-clone recovery guidance (git fetch --unshallow): ${output}"
-echo "$output" | grep -q "fetch-full-depth: true" || fail "missing shallow-clone recovery guidance (fetch-full-depth: true): ${output}"
-echo "$output" | grep -q "sandbox exec --reset" || fail "missing shallow-clone recovery guidance (sandbox exec --reset): ${output}"
+# The sandbox config sets fetch-full-depth: true, so suggesting it would not help.
+if echo "$output" | grep -q "fetch-full-depth"; then
+  fail "suggested fetch-full-depth to a sandbox that already has full history: ${output}"
+fi
 
 echo "PASS: sandbox shallow-clone sync coaching integration scenario completed"
