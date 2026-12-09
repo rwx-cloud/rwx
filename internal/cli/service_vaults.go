@@ -39,6 +39,7 @@ func (c CreateVaultConfig) Validate() error {
 type CreateVaultResult struct {
 	Vault                   string
 	ID                      string
+	WebURL                  string `json:",omitempty"`
 	Name                    string
 	LockStatus              string
 	RepositoryPermissions   []RepositoryPermissionInfo
@@ -103,6 +104,7 @@ func (s Service) CreateVault(cfg CreateVaultConfig) (*CreateVaultResult, error) 
 	result := &CreateVaultResult{
 		Vault:                   cfg.Name,
 		ID:                      vault.ID,
+		WebURL:                  vault.WebURL,
 		Name:                    vault.Name,
 		LockStatus:              vault.LockStatus,
 		RepositoryPermissions:   vault.RepositoryPermissions,
@@ -125,6 +127,7 @@ func (s Service) CreateVault(cfg CreateVaultConfig) (*CreateVaultResult, error) 
 
 type VaultInfo struct {
 	ID                      string
+	WebURL                  string `json:",omitempty"`
 	Name                    string
 	LockStatus              string
 	RepositoryPermissions   []RepositoryPermissionInfo
@@ -189,6 +192,7 @@ func vaultInfo(vault api.Vault) VaultInfo {
 	}
 	return VaultInfo{
 		ID:                      vault.ID,
+		WebURL:                  vault.WebURL,
 		Name:                    vault.Name,
 		LockStatus:              vault.LockStatus,
 		RepositoryPermissions:   permissions,
@@ -343,6 +347,7 @@ func (s Service) DeleteVault(cfg DeleteVaultConfig) (*DeleteVaultResult, error) 
 	if _, err := s.APIClient.DeleteVault(api.DeleteVaultConfig{VaultID: vault.ID}); err != nil {
 		return nil, errors.Wrap(err, "unable to delete vault")
 	}
+	vault.WebURL = ""
 
 	if cfg.Json {
 		if err := json.NewEncoder(s.Stdout).Encode(vault); err != nil {
