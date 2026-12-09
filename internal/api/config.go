@@ -195,6 +195,7 @@ type ListVaultsResult struct {
 
 type Vault struct {
 	ID                       string                      `json:"id"`
+	WebURL                   string                      `json:"web_url,omitempty"`
 	Name                     string                      `json:"name"`
 	LockStatus               string                      `json:"lock_status"`
 	RepositoryPermissions    []CreateVaultRepoPermission `json:"repository_permissions"`

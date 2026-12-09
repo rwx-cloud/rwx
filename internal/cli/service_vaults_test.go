@@ -107,6 +107,7 @@ func TestService_CreateVault(t *testing.T) {
 			require.Equal(t, 2, *cfg.RequiredApprovals)
 			return &api.CreateVaultResult{Vault: api.Vault{
 				ID:                "vault-1",
+				WebURL:            "https://console.example.com/new-vault-route/vault-1",
 				Name:              "my-vault",
 				LockStatus:        "locked",
 				OidcSubject:       "org:acme:vault:my-vault",
@@ -126,7 +127,7 @@ func TestService_CreateVault(t *testing.T) {
 
 		require.NoError(t, err)
 		require.NotNil(t, result)
-		require.JSONEq(t, `{"Vault":"my-vault","ID":"vault-1","Name":"my-vault","LockStatus":"locked","RepositoryPermissions":[],"OidcSubject":"org:acme:vault:my-vault","ApprovalsEnabled":true,"RequiredApprovals":2,"AllowPublicRepositories":false}`, s.mockStdout.String())
+		require.JSONEq(t, `{"Vault":"my-vault","ID":"vault-1","WebURL":"https://console.example.com/new-vault-route/vault-1","Name":"my-vault","LockStatus":"locked","RepositoryPermissions":[],"OidcSubject":"org:acme:vault:my-vault","ApprovalsEnabled":true,"RequiredApprovals":2,"AllowPublicRepositories":false}`, s.mockStdout.String())
 	})
 }
 
@@ -158,6 +159,7 @@ func TestService_ListVaults(t *testing.T) {
 		s.mockAPI.MockListVaults = func() (*api.ListVaultsResult, error) {
 			return &api.ListVaultsResult{Vaults: []api.Vault{{
 				ID:                "vault-1",
+				WebURL:            "https://console.example.com/new-vault-route/vault-1",
 				Name:              "deploys",
 				LockStatus:        "locked",
 				OidcSubject:       "org:acme:vault:deploys",
@@ -171,7 +173,7 @@ func TestService_ListVaults(t *testing.T) {
 
 		_, err := s.service.ListVaults(cli.ListVaultsConfig{Json: true})
 		require.NoError(t, err)
-		require.JSONEq(t, `{"Vaults":[{"ID":"vault-1","Name":"deploys","LockStatus":"locked","RepositoryPermissions":[{"RepositorySlug":"rwx-cloud/cloud","BranchPattern":"main"}],"OidcSubject":"org:acme:vault:deploys","ApprovalsEnabled":true,"RequiredApprovals":2,"AllowPublicRepositories":false}]}`, s.mockStdout.String())
+		require.JSONEq(t, `{"Vaults":[{"ID":"vault-1","WebURL":"https://console.example.com/new-vault-route/vault-1","Name":"deploys","LockStatus":"locked","RepositoryPermissions":[{"RepositorySlug":"rwx-cloud/cloud","BranchPattern":"main"}],"OidcSubject":"org:acme:vault:deploys","ApprovalsEnabled":true,"RequiredApprovals":2,"AllowPublicRepositories":false}]}`, s.mockStdout.String())
 	})
 }
 
@@ -179,6 +181,7 @@ func testVault() api.Vault {
 	return api.Vault{
 		OpenSourceReposCanAccess: true,
 		ID:                       "vault-1",
+		WebURL:                   "https://console.example.com/new-vault-route/vault-1",
 		Name:                     "deploys",
 		LockStatus:               "locked",
 		OidcSubject:              "org:acme:vault:deploys",
@@ -209,7 +212,22 @@ func TestService_ShowVault(t *testing.T) {
 
 		require.NoError(t, err)
 		require.Equal(t, "vault-1", result.ID)
-		require.JSONEq(t, `{"ID":"vault-1","Name":"deploys","LockStatus":"locked","RepositoryPermissions":[{"RepositorySlug":"rwx-cloud/cloud","BranchPattern":"main"}],"OidcSubject":"org:acme:vault:deploys","ApprovalsEnabled":true,"RequiredApprovals":2,"AllowPublicRepositories":true}`, s.mockStdout.String())
+		require.JSONEq(t, `{"ID":"vault-1","WebURL":"https://console.example.com/new-vault-route/vault-1","Name":"deploys","LockStatus":"locked","RepositoryPermissions":[{"RepositorySlug":"rwx-cloud/cloud","BranchPattern":"main"}],"OidcSubject":"org:acme:vault:deploys","ApprovalsEnabled":true,"RequiredApprovals":2,"AllowPublicRepositories":true}`, s.mockStdout.String())
+	})
+
+	t.Run("omits WebURL when the server does not provide it", func(t *testing.T) {
+		s := setupTest(t)
+		configureVaultResolution(s)
+		s.mockAPI.MockShowVault = func(cfg api.ShowVaultConfig) (*api.ShowVaultResult, error) {
+			vault := testVault()
+			vault.WebURL = ""
+			return &api.ShowVaultResult{Vault: vault}, nil
+		}
+
+		_, err := s.service.ShowVault(cli.ShowVaultConfig{Vault: "deploys", Json: true})
+
+		require.NoError(t, err)
+		require.NotContains(t, s.mockStdout.String(), "WebURL")
 	})
 
 	t.Run("prints complete text", func(t *testing.T) {
@@ -262,6 +280,7 @@ func TestService_UpdateVault(t *testing.T) {
 		require.Contains(t, s.mockStdout.String(), `"OidcSubject":"org:acme:vault:deploys"`)
 		require.Contains(t, s.mockStdout.String(), `"ApprovalsEnabled":false`)
 		require.Contains(t, s.mockStdout.String(), `"RequiredApprovals":3`)
+		require.Contains(t, s.mockStdout.String(), `"WebURL":"https://console.example.com/new-vault-route/vault-1"`)
 	})
 
 	t.Run("updates approvals enabled independently", func(t *testing.T) {

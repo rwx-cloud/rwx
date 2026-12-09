@@ -426,7 +426,7 @@ func TestAPIClient_SetSecretsInVault(t *testing.T) {
 
 func TestAPIClient_ListVaultData(t *testing.T) {
 	t.Run("lists vaults", func(t *testing.T) {
-		body := `{"vaults":[{"id":"vault-1","name":"deploys","lock_status":"locked","repository_permissions":[{"repository_slug":"rwx-cloud/cloud","branch_pattern":"main"}],"oidc_subject":"org:acme:vault:deploys"}]}`
+		body := `{"vaults":[{"id":"vault-1","web_url":"https://console.example.com/new-vault-route/vault-1","name":"deploys","lock_status":"locked","repository_permissions":[{"repository_slug":"rwx-cloud/cloud","branch_pattern":"main"}],"oidc_subject":"org:acme:vault:deploys"}]}`
 		roundTrip := func(req *http.Request) (*http.Response, error) {
 			require.Equal(t, http.MethodGet, req.Method)
 			require.Equal(t, "/mint/api/vaults", req.URL.Path)
@@ -436,6 +436,7 @@ func TestAPIClient_ListVaultData(t *testing.T) {
 		result, err := api.NewClientWithRoundTrip(roundTrip).ListVaults()
 		require.NoError(t, err)
 		require.Equal(t, "vault-1", result.Vaults[0].ID)
+		require.Equal(t, "https://console.example.com/new-vault-route/vault-1", result.Vaults[0].WebURL)
 		require.Equal(t, "deploys", result.Vaults[0].Name)
 		require.Equal(t, "locked", result.Vaults[0].LockStatus)
 		require.Equal(t, "rwx-cloud/cloud", result.Vaults[0].RepositoryPermissions[0].RepositorySlug)
@@ -528,7 +529,7 @@ func TestAPIClient_ListVaultData(t *testing.T) {
 }
 
 func TestAPIClient_VaultLifecycle(t *testing.T) {
-	vaultJSON := `{"id":"vault-1","name":"deploys","lock_status":"unlocked","repository_permissions":[{"repository_slug":"rwx-cloud/cloud","branch_pattern":"main"}],"oidc_subject":"org:acme:vault:deploys","approvals_enabled":true,"required_approvals":2}`
+	vaultJSON := `{"id":"vault-1","web_url":"https://console.example.com/new-vault-route/vault-1","name":"deploys","lock_status":"unlocked","repository_permissions":[{"repository_slug":"rwx-cloud/cloud","branch_pattern":"main"}],"oidc_subject":"org:acme:vault:deploys","approvals_enabled":true,"required_approvals":2}`
 
 	t.Run("creates a vault and parses its complete state", func(t *testing.T) {
 		approvalsEnabled := true
@@ -553,6 +554,7 @@ func TestAPIClient_VaultLifecycle(t *testing.T) {
 		})
 		require.NoError(t, err)
 		require.Equal(t, "vault-1", result.Vault.ID)
+		require.Equal(t, "https://console.example.com/new-vault-route/vault-1", result.Vault.WebURL)
 		require.Equal(t, "org:acme:vault:deploys", result.Vault.OidcSubject)
 		require.True(t, result.Vault.ApprovalsEnabled)
 		require.Equal(t, 2, result.Vault.RequiredApprovals)
@@ -567,6 +569,7 @@ func TestAPIClient_VaultLifecycle(t *testing.T) {
 
 		result, err := client.ShowVault(api.ShowVaultConfig{VaultID: "vault-1"})
 		require.NoError(t, err)
+		require.Equal(t, "https://console.example.com/new-vault-route/vault-1", result.Vault.WebURL)
 		require.Equal(t, "deploys", result.Vault.Name)
 		require.Equal(t, "unlocked", result.Vault.LockStatus)
 		require.True(t, result.Vault.ApprovalsEnabled)
@@ -586,12 +589,13 @@ func TestAPIClient_VaultLifecycle(t *testing.T) {
 			return &http.Response{Status: "200 OK", StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(`{"vault":` + vaultJSON + `}`))}, nil
 		})
 
-		_, err := client.UpdateVault(api.UpdateVaultConfig{
+		result, err := client.UpdateVault(api.UpdateVaultConfig{
 			VaultID:  "vault-1",
 			Name:     &name,
 			Unlocked: &unlocked,
 		})
 		require.NoError(t, err)
+		require.Equal(t, "https://console.example.com/new-vault-route/vault-1", result.Vault.WebURL)
 	})
 
 	t.Run("updates approval fields including false", func(t *testing.T) {
