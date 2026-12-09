@@ -2369,12 +2369,21 @@ func (s Service) pushLocalHeadToSandbox(connection *sandboxConnection, localHead
 	_, _ = connection.client.ExecuteCommand("__rwx_sandbox_sync_start__")
 	pushErr := s.VCSClient.PushRef(opts)
 	hasCommit := pushErr == nil && connection.sandboxHasCommit(localHead)
+	localShallow := isShallowUpdateRejection(pushErr)
+	sandboxMissingHistory := isSandboxMissingHistoryRejection(pushErr)
+	sandboxFullDepth := (localShallow || sandboxMissingHistory) && connection.sandboxIsFullDepth()
 	_, _ = connection.client.ExecuteCommand("__rwx_sandbox_sync_end__")
 	if pushErr != nil {
-		if isShallowUpdateRejection(pushErr) {
-			return errors.WrapSentinel(errors.New(sandboxShallowSyncMessage), errors.ErrShallowClone)
+		if localShallow {
+			message := sandboxShallowSyncMessage
+			if sandboxFullDepth {
+				message = sandboxShallowSyncUnshallowMessage
+			}
+			return errors.WrapSentinel(errors.New(message), errors.ErrShallowClone)
 		}
-		if isSandboxMissingHistoryRejection(pushErr) {
+		// A full-depth sandbox has every object behind its refs, so its
+		// shallow clone is not the cause; show git's own error instead.
+		if sandboxMissingHistory && !sandboxFullDepth {
 			return errors.WrapSentinel(errors.New(sandboxMissingHistoryMessage), errors.ErrShallowClone)
 		}
 		return errors.Wrap(pushErr, "failed to push git commits to sandbox")
@@ -2396,6 +2405,21 @@ To recover, either:
       git fetch --unshallow
   - Set 'fetch-full-depth: true' on the git/clone task in your sandbox config, then re-provision the sandbox:
       rwx sandbox exec --reset`
+
+// sandboxShallowSyncUnshallowMessage replaces sandboxShallowSyncMessage when
+// the sandbox already has full history, so fetch-full-depth would not help.
+const sandboxShallowSyncUnshallowMessage = `your local clone is shallow and its history has diverged from the sandbox, so git refused the sync push (shallow update not allowed).
+
+To recover, unshallow your local clone, then re-run your command:
+    git fetch --unshallow`
+
+// sandboxIsFullDepth reports whether the sandbox's clone is confirmed to have
+// full history, as git/clone leaves it with fetch-full-depth: true. It returns
+// false when the check fails, so callers keep suggesting fetch-full-depth.
+func (connection *sandboxConnection) sandboxIsFullDepth() bool {
+	exitCode, output, err := connection.client.ExecuteCommandWithOutput(sandboxWorktreeRootCommand("git rev-parse --is-shallow-repository"))
+	return err == nil && exitCode == 0 && strings.TrimSpace(output) == "false"
+}
 
 func isShallowUpdateRejection(err error) bool {
 	if err == nil {
