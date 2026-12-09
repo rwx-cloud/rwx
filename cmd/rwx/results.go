@@ -35,7 +35,7 @@ var (
 The default output is an LLM-friendly prompt for investigating run failures: the
 run's status plus a failure summary you can hand to a coding agent.
 
-Pass --output json to get structured run and task fields instead. For the full
+Pass --format json to get structured run and task fields instead. For the full
 list of JSON fields, see https://rwx.com/docs/results or run:
 
     rwx docs pull /results`,
