@@ -2374,6 +2374,9 @@ func (s Service) pushLocalHeadToSandbox(connection *sandboxConnection, localHead
 		if isShallowUpdateRejection(pushErr) {
 			return errors.WrapSentinel(errors.New(sandboxShallowSyncMessage), errors.ErrShallowClone)
 		}
+		if isSandboxMissingHistoryRejection(pushErr) {
+			return errors.WrapSentinel(errors.New(sandboxMissingHistoryMessage), errors.ErrShallowClone)
+		}
 		return errors.Wrap(pushErr, "failed to push git commits to sandbox")
 	}
 	if !hasCommit {
@@ -2399,6 +2402,26 @@ func isShallowUpdateRejection(err error) bool {
 		return false
 	}
 	return strings.Contains(strings.ToLower(err.Error()), "shallow update not allowed")
+}
+
+// sandboxMissingHistoryMessage coaches the recovery path when the sandbox's
+// own shallow clone lacks history the pushed commit builds on, such as the
+// merge base of a local merge with a newer main. git push assumes the receiver
+// has everything behind its refs, so it sends deltas against objects the
+// sandbox never fetched.
+const sandboxMissingHistoryMessage = `the sandbox's git clone is shallow and is missing history your local commits build on, so git could not unpack the sync push. This usually happens after merging or rebasing onto a newer branch.
+
+To recover, set 'fetch-full-depth: true' on the git/clone task in your sandbox config, then re-provision the sandbox:
+    rwx sandbox exec --reset`
+
+func isSandboxMissingHistoryRejection(err error) bool {
+	if err == nil {
+		return false
+	}
+	msg := strings.ToLower(err.Error())
+	return strings.Contains(msg, "unpacker error") ||
+		strings.Contains(msg, "unresolved deltas") ||
+		strings.Contains(msg, "missing necessary objects")
 }
 
 // sandboxSyncFailureReason buckets a sync/patch failure into a stable telemetry
