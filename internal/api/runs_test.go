@@ -138,6 +138,18 @@ func TestAPIClient_ListRuns(t *testing.T) {
 		require.NoError(t, err)
 		require.Nil(t, result.Pagination.NextCursor)
 		require.Equal(t, 50, result.Pagination.Limit)
+		require.Empty(t, result.MyRunsHint)
+	})
+
+	t.Run("decodes the optional my runs hint", func(t *testing.T) {
+		raw := `{"runs":[],"my_runs_hint":"Manage aliases: https://cloud.rwx.com/aliases"}`
+		c := api.NewClientWithRoundTrip(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(raw))}, nil
+		})
+
+		result, err := c.ListRuns(api.ListRunsConfig{MyRuns: true})
+		require.NoError(t, err)
+		require.Equal(t, "Manage aliases: https://cloud.rwx.com/aliases", result.MyRunsHint)
 	})
 
 	t.Run("surfaces a 200 suggestions envelope without erroring", func(t *testing.T) {

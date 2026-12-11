@@ -76,6 +76,10 @@ For a given run's full payload, run 'rwx results <id> --json'.`,
 				return printRunsJSON(result)
 			}
 
+			if RunsListMine && result.MyRunsHint != "" {
+				fmt.Fprintln(os.Stderr, result.MyRunsHint)
+			}
+
 			if len(result.Runs) == 0 {
 				fmt.Fprintln(os.Stdout, "No runs found.")
 				return nil
@@ -101,7 +105,7 @@ func init() {
 	runsListCmd.Flags().StringSliceVar(&RunsListDefinitions, "definition", nil, "filter by definition path (repeatable)")
 	runsListCmd.Flags().StringSliceVar(&RunsListResultStatuses, "result-status", nil, "filter by result status, repeatable: succeeded, debugged, sandboxed, failed, no_result")
 	runsListCmd.Flags().StringSliceVar(&RunsListExecutionStatuses, "execution-status", nil, "filter by execution status, repeatable: waiting, in_progress, finished, aborted")
-	runsListCmd.Flags().BoolVar(&RunsListMine, "mine", false, "only list runs you triggered")
+	runsListCmd.Flags().BoolVar(&RunsListMine, "mine", false, "only list runs you started or whose pusher or commit author matches your aliases")
 	runsListCmd.Flags().IntVar(&RunsListLimit, "limit", 0, "page size (max 100; server default applies when unset)")
 	runsListCmd.Flags().StringVar(&RunsListCursor, "cursor", "", "cursor for fetching the next page (from a prior result's NextCursor)")
 }
@@ -178,6 +182,7 @@ func runsJSON(result *api.ListRunsResult) ([]byte, error) {
 	if err := json.Unmarshal(encoded, &asMap); err != nil {
 		return nil, err
 	}
+	delete(asMap, "my_runs_hint")
 	return json.Marshal(pascalCaseKeys(asMap))
 }
 
