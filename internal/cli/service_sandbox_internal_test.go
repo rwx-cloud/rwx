@@ -20,6 +20,24 @@ func TestIsShallowUpdateRejection(t *testing.T) {
 	})
 }
 
+func TestIsSandboxMissingHistoryRejection(t *testing.T) {
+	t.Run("matches the unpack failure from a shallow sandbox", func(t *testing.T) {
+		err := fmt.Errorf("git push failed: remote: fatal: unresolved deltas left after unpacking\nerror: remote unpack failed: unpack-objects abnormal exit\n ! [remote rejected] HEAD -> refs/rwx/sync-push (unpacker error)")
+		require.True(t, isSandboxMissingHistoryRejection(err))
+	})
+
+	t.Run("matches the missing objects rejection from a shallow sandbox", func(t *testing.T) {
+		err := fmt.Errorf("git push failed: remote: fatal: revision walk setup failed\n ! [remote rejected] HEAD -> refs/rwx/sync-push (missing necessary objects)")
+		require.True(t, isSandboxMissingHistoryRejection(err))
+	})
+
+	t.Run("does not match unrelated push failures", func(t *testing.T) {
+		require.False(t, isSandboxMissingHistoryRejection(nil))
+		require.False(t, isSandboxMissingHistoryRejection(fmt.Errorf("git push failed: permission denied")))
+		require.False(t, isSandboxMissingHistoryRejection(fmt.Errorf("git push failed: (shallow update not allowed)")))
+	})
+}
+
 func TestSandboxSyncFailureReason(t *testing.T) {
 	cases := []struct {
 		name     string
