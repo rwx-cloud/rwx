@@ -750,6 +750,7 @@ type ListRunsResult struct {
 	Runs        []RunSummary                     `json:"runs"`
 	Pagination  ListRunsPagination               `json:"pagination"`
 	Suggestions map[string][]RunFilterSuggestion `json:"suggestions,omitempty"`
+	MyRunsHint  string                           `json:"my_runs_hint,omitempty"`
 }
 
 // ListRunsConfig holds the runs index filters plus pagination. Status values are
