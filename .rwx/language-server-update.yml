@@ -8,7 +8,7 @@ base:
 
 tasks:
   - key: code
-    call: git/clone 2.4.1
+    call: git/clone 2.4.2
     with:
       repository: https://github.com/rwx-cloud/rwx.git
       ref: main
