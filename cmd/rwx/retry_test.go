@@ -99,7 +99,12 @@ func TestRetryCommandPassesFlagSelectionsToService(t *testing.T) {
 	err := cmd.RunE(cmd, []string{"task-123"})
 
 	require.NoError(t, err)
-	require.Equal(t, "Retry requested for task task-123\n", stdout.String())
+	require.Equal(t, "Retry requested for task task-123 (original attempt).\nFollow the run: rwx results run-123 --wait\n", stdout.String())
+
+	stdout.Reset()
+	Format = "json"
+	require.NoError(t, cmd.RunE(cmd, []string{"task-123"}))
+	require.JSONEq(t, `{"status":"retry_requested","run_id":"run-123","task_id":"task-123","follow_command":"rwx results run-123 --wait"}`, stdout.String())
 }
 
 func TestRetryCommandOutputsEndpointErrorAsJSON(t *testing.T) {
