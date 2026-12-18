@@ -99,7 +99,7 @@ func TestRetryCommandPassesFlagSelectionsToService(t *testing.T) {
 	err := cmd.RunE(cmd, []string{"task-123"})
 
 	require.NoError(t, err)
-	require.Equal(t, "Retry requested for task task-123 (original attempt).\nFollow the run: rwx results run-123 --wait\n", stdout.String())
+	require.Equal(t, "Retry requested for task task-123.\nFollow the run: rwx results run-123 --wait\n", stdout.String())
 
 	stdout.Reset()
 	Format = "json"

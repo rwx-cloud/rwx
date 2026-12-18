@@ -82,7 +82,7 @@ func newRetryCommand(use, short string, targetType api.RetryTargetType, groupID 
 			}
 
 			if result.TaskID != "" {
-				fmt.Fprintf(service.Stdout, "Retry requested for task %s (original attempt).\n", result.TaskID)
+				fmt.Fprintf(service.Stdout, "Retry requested for task %s.\n", result.TaskID)
 				fmt.Fprintf(service.Stdout, "Follow the run: %s\n", followCommand)
 			} else {
 				fmt.Fprintf(service.Stdout, "Retry requested for run %s\n", result.RunID)
@@ -92,7 +92,9 @@ func newRetryCommand(use, short string, targetType api.RetryTargetType, groupID 
 	}
 
 	if targetType != api.RetryTargetRun {
-		cmd.Long = short + `. The task ID in the response identifies the original attempt.
+		cmd.Long = short + `. The returned task ID identifies the attempt you
+requested a retry of. The new attempt will have a different ID.
+
 To follow the latest attempt, use rwx results <run-id> --task <scoped-key> --wait.`
 	}
 
