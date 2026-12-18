@@ -651,15 +651,23 @@ type PollingRunStatus struct {
 	Result string `json:"result"`
 }
 
+// A subtask retry can supersede an attempt before the new task ID is visible.
+// Synthetic run tasks have no user-facing key.
+type TaskReplacement struct {
+	TaskID  string `json:"task_id,omitempty"`
+	TaskKey string `json:"task_key,omitempty"`
+}
+
 type RunStatusResult struct {
-	Status     *PollingRunStatus `json:"run_status,omitempty"`
-	TaskStatus *TaskStatus       `json:"task_status,omitempty"`
-	RunID      string            `json:"run_id,omitempty"`
-	RunURL     string            `json:"run_url,omitempty"`
-	TaskID     string            `json:"task_id,omitempty"`
-	TaskURL    string            `json:"task_url,omitempty"`
-	Commit     *string           `json:"commit_sha,omitempty"`
-	Polling    PollingResult     `json:"polling"`
+	Status          *PollingRunStatus `json:"run_status,omitempty"`
+	TaskStatus      *TaskStatus       `json:"task_status,omitempty"`
+	TaskReplacement *TaskReplacement  `json:"task_replacement,omitempty"`
+	RunID           string            `json:"run_id,omitempty"`
+	RunURL          string            `json:"run_url,omitempty"`
+	TaskID          string            `json:"task_id,omitempty"`
+	TaskURL         string            `json:"task_url,omitempty"`
+	Commit          *string           `json:"commit_sha,omitempty"`
+	Polling         PollingResult     `json:"polling"`
 }
 
 type AmbiguousTaskKeyError struct {

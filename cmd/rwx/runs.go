@@ -31,7 +31,7 @@ func init() {
 	// `get` is an alias so coding-agent guesses (`rwx runs get`) resolve to the
 	// same command without surfacing a second line under `rwx runs -h`.
 	runsShowCmd := &cobra.Command{
-		Use:     "show [run-id]",
+		Use:     "show [run-id | task-id]",
 		Aliases: []string{"get"},
 		Short:   resultsCmd.Short,
 		Long:    resultsCmd.Long,

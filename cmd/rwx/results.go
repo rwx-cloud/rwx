@@ -11,9 +11,16 @@ import (
 	"github.com/rwx-cloud/rwx/internal/errors"
 	"github.com/rwx-cloud/rwx/internal/vcs"
 
+	"al.essio.dev/pkg/shellescape"
 	"github.com/skratchdot/open-golang/open"
 	"github.com/spf13/cobra"
 )
+
+type taskReplacementOutput struct {
+	TaskID        string `json:",omitempty"`
+	TaskKey       string `json:",omitempty"`
+	FollowCommand string
+}
 
 var (
 	ResultsWait       bool
@@ -28,9 +35,15 @@ var (
 
 	resultsCmd = &cobra.Command{
 		GroupID: "outputs",
-		Use:     "results [run-id | run-id --task <key>]",
-		Short:   "Get results for a run",
-		Long: `Get results for a run.
+		Use:     "results [run-id | task-id]",
+		Short:   "Get results for a run or task",
+		Long: `Get results for a run or task.
+
+A task ID identifies one attempt. With a task ID or --attempt, --wait stops
+when that attempt finishes, even if a retry replaces it. To wait for the latest
+attempt after a retry, use the run ID and scoped task key:
+
+    rwx results <run-id> --task ci.checks.lint --wait
 
 The default output is an LLM-friendly prompt for investigating run failures: the
 run's status plus a failure summary you can hand to a coding agent.
@@ -90,10 +103,22 @@ list of JSON fields, see https://rwx.com/docs/results or run:
 				return err
 			}
 
+			var replacement *taskReplacementOutput
+			if next := result.TaskReplacement; next != nil {
+				replacement = &taskReplacementOutput{
+					TaskID:        next.TaskID,
+					TaskKey:       next.TaskKey,
+					FollowCommand: resultsWaitCommand(result.RunID, next.TaskKey),
+				}
+				// A key may already resolve to the replacement by the time we
+				// fetch the prompt and details for the reported attempt.
+				runID, taskKey = result.TaskID, ""
+			}
+
 			var promptResult *cli.GetRunPromptResult
 			var promptErr error
-			if taskKeySet && !attemptSet {
-				promptResult, promptErr = service.GetRunPromptByTaskKey(runID, ResultsTaskKey)
+			if taskKey != "" {
+				promptResult, promptErr = service.GetRunPromptByTaskKey(runID, taskKey)
 				if promptErr != nil {
 					promptErr = handleResultsTaskKeyError(promptErr)
 				}
@@ -110,16 +135,18 @@ list of JSON fields, see https://rwx.com/docs/results or run:
 
 			if useJson {
 				jsonOutput := struct {
-					RunID        string
-					TaskID       string `json:",omitempty"`
-					ResultStatus string
-					Completed    bool
-					ResultPrompt string `json:",omitempty"`
+					RunID           string
+					TaskID          string                 `json:",omitempty"`
+					TaskReplacement *taskReplacementOutput `json:",omitempty"`
+					ResultStatus    string
+					Completed       bool
+					ResultPrompt    string `json:",omitempty"`
 				}{
-					RunID:        result.RunID,
-					TaskID:       result.TaskID,
-					ResultStatus: result.ResultStatus,
-					Completed:    result.Completed,
+					RunID:           result.RunID,
+					TaskID:          result.TaskID,
+					TaskReplacement: replacement,
+					ResultStatus:    result.ResultStatus,
+					Completed:       result.Completed,
 				}
 				if promptErr == nil {
 					jsonOutput.ResultPrompt = promptResult.Prompt
@@ -153,30 +180,43 @@ list of JSON fields, see https://rwx.com/docs/results or run:
 				if err != nil {
 					return err
 				}
-				fmt.Println(string(resultJson))
+				fmt.Fprintln(service.Stdout, string(resultJson))
 			} else {
 				if runIDFromGit && ResultsBranch == "" && ResultsRepo == "" && result.Commit != "" {
 					if note := CommitDriftNote(service.VCSClient, result.Commit); note != "" {
-						fmt.Println(note)
+						fmt.Fprintln(service.Stdout, note)
 					}
 				}
 				if result.TaskURL != "" {
-					fmt.Printf("Task URL: %s\n", result.TaskURL)
+					fmt.Fprintf(service.Stdout, "Task URL: %s\n", result.TaskURL)
 				} else if result.RunURL != "" {
-					fmt.Printf("Run URL: %s\n", result.RunURL)
+					fmt.Fprintf(service.Stdout, "Run URL: %s\n", result.RunURL)
 				}
 				statusLabel := "Run"
-				if result.TaskURL != "" {
+				if result.TaskID != "" || result.TaskURL != "" {
 					statusLabel = "Task"
 				}
 				if result.Completed {
-					fmt.Printf("%s result status: %s\n", statusLabel, result.ResultStatus)
+					fmt.Fprintf(service.Stdout, "%s result status: %s\n", statusLabel, result.ResultStatus)
 				} else {
-					fmt.Printf("%s status: %s (in progress)\n", statusLabel, result.ResultStatus)
+					fmt.Fprintf(service.Stdout, "%s status: %s (in progress)\n", statusLabel, result.ResultStatus)
+				}
+				if replacement != nil {
+					fmt.Fprintln(service.Stdout, "A subtask retry superseded this task attempt.")
+					if replacement.TaskID != "" {
+						fmt.Fprintf(service.Stdout, "Replacement task ID: %s\n", replacement.TaskID)
+					} else {
+						fmt.Fprintln(service.Stdout, "The replacement task ID is not yet available.")
+					}
+					if replacement.TaskKey != "" {
+						fmt.Fprintf(service.Stdout, "Follow the latest attempt: %s\n", replacement.FollowCommand)
+					} else {
+						fmt.Fprintf(service.Stdout, "Follow the run: %s\n", replacement.FollowCommand)
+					}
 				}
 
 				if promptErr == nil {
-					fmt.Printf("\n%s", promptResult.Prompt)
+					fmt.Fprintf(service.Stdout, "\n%s", promptResult.Prompt)
 				}
 			}
 
@@ -203,14 +243,22 @@ list of JSON fields, see https://rwx.com/docs/results or run:
 
 func init() {
 	resultsCmd.Flags().BoolVar(&ResultsOpen, "open", false, "open the run in a browser")
-	resultsCmd.Flags().BoolVar(&ResultsWait, "wait", false, "poll for the run to complete and report the result status")
+	resultsCmd.Flags().BoolVar(&ResultsWait, "wait", false, "wait for the selected run or task attempt to complete")
 	resultsCmd.Flags().BoolVar(&ResultsFailFast, "fail-fast", false, "stop waiting when failures are available (only has an effect when used with --wait)")
 	resultsCmd.Flags().StringVar(&ResultsBranch, "branch", "", "get results for a specific branch instead of the current git branch")
 	resultsCmd.Flags().StringVar(&ResultsRepo, "repo", "", "get results for a specific repository instead of the current git repository")
 	resultsCmd.Flags().StringVar(&ResultsDefinition, "definition", "", "get results for a specific definition path")
 	resultsCmd.Flags().StringVar(&ResultsCommit, "commit", "", "get results for a specific commit SHA")
-	resultsCmd.Flags().StringVar(&ResultsTaskKey, "task", "", "task key (e.g., ci.checks.lint); resolves the task by key instead of ID")
-	resultsCmd.Flags().StringVar(&ResultsAttempt, "attempt", "", "task attempt number (requires a task ID or --task)")
+	resultsCmd.Flags().StringVar(&ResultsTaskKey, "task", "", "select the latest attempt by scoped task key (e.g., ci.checks.lint)")
+	resultsCmd.Flags().StringVar(&ResultsAttempt, "attempt", "", "select a specific attempt number (requires a task ID or --task)")
+}
+
+func resultsWaitCommand(runID, taskKey string) string {
+	args := []string{"rwx", "results", runID}
+	if taskKey != "" {
+		args = append(args, "--task", taskKey)
+	}
+	return shellescape.QuoteCommand(append(args, "--wait"))
 }
 
 func handleResultsTaskKeyError(err error) error {
