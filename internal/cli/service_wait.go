@@ -18,13 +18,14 @@ type GetRunStatusConfig struct {
 }
 
 type GetRunStatusResult struct {
-	RunID        string
-	RunURL       string
-	TaskID       string
-	TaskURL      string
-	Commit       string
-	ResultStatus string
-	Completed    bool
+	RunID           string
+	RunURL          string
+	TaskID          string
+	TaskURL         string
+	TaskReplacement *api.TaskReplacement
+	Commit          string
+	ResultStatus    string
+	Completed       bool
 }
 
 func (s Service) GetRunStatus(cfg GetRunStatusConfig) (*GetRunStatusResult, error) {
@@ -78,13 +79,14 @@ func (s Service) GetRunStatus(cfg GetRunStatusConfig) (*GetRunStatusResult, erro
 			}
 
 			return &GetRunStatusResult{
-				RunID:        runID,
-				RunURL:       statusResult.RunURL,
-				TaskID:       statusResult.TaskID,
-				TaskURL:      statusResult.TaskURL,
-				Commit:       commit,
-				ResultStatus: status,
-				Completed:    statusResult.Polling.Completed,
+				RunID:           runID,
+				RunURL:          statusResult.RunURL,
+				TaskID:          statusResult.TaskID,
+				TaskURL:         statusResult.TaskURL,
+				TaskReplacement: statusResult.TaskReplacement,
+				Commit:          commit,
+				ResultStatus:    status,
+				Completed:       statusResult.Polling.Completed,
 			}, nil
 		}
 

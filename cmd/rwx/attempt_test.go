@@ -26,12 +26,10 @@ func TestTaskAttemptCommands(t *testing.T) {
 					originalService, originalFormat := service, Format
 					originalTask, originalAttempt, originalWait := ResultsTaskKey, ResultsAttempt, ResultsWait
 					originalLogsTask, originalLogsAttempt, originalOutput, originalZip := LogsTaskKey, LogsAttempt, LogsOutput, LogsZip
-					originalStdout := os.Stdout
 					t.Cleanup(func() {
 						service, Format = originalService, originalFormat
 						ResultsTaskKey, ResultsAttempt, ResultsWait = originalTask, originalAttempt, originalWait
 						LogsTaskKey, LogsAttempt, LogsOutput, LogsZip = originalLogsTask, originalLogsAttempt, originalOutput, originalZip
-						os.Stdout = originalStdout
 					})
 
 					inputID, selectedID := "task-original", "task-original"
@@ -115,15 +113,12 @@ func TestTaskAttemptCommands(t *testing.T) {
 					}
 					if command == "results" {
 						ResultsTaskKey, ResultsAttempt, ResultsWait = taskKey, attempt, true
-						output, err := os.CreateTemp(t.TempDir(), "results")
-						require.NoError(t, err)
-						defer output.Close()
-						os.Stdout = output
+						var output strings.Builder
+						service.Stdout = &output
 						require.NoError(t, resultsCmd.RunE(cmd, []string{inputID}))
-						data, err := os.ReadFile(output.Name())
-						require.NoError(t, err)
-						require.Contains(t, string(data), `"TaskID":"`+selectedID+`"`)
-						require.Contains(t, string(data), `"ResultPrompt":"selected attempt prompt"`)
+						require.Contains(t, output.String(), `"TaskID":"`+selectedID+`"`)
+						require.Contains(t, output.String(), `"ResultPrompt":"selected attempt prompt"`)
+						require.NotContains(t, output.String(), `"TaskReplacement"`)
 						require.Equal(t, 2, statusCalls)
 						require.Equal(t, 1, promptCalls)
 						require.Equal(t, 1, detailCalls)
@@ -145,6 +140,105 @@ func TestTaskAttemptCommands(t *testing.T) {
 				})
 			}
 		}
+	}
+}
+
+func TestResultsSupersededAttempt(t *testing.T) {
+	for _, tc := range []struct {
+		name, taskKey, attempt string
+		replacement, wantJSON  string
+		wantText               string
+	}{
+		{
+			name:        "task ID",
+			replacement: `{"task_id":"task-new","task_key":"ci.checks"}`,
+			wantText:    "Replacement task ID: task-new\nFollow the latest attempt: rwx results run-123 --task ci.checks --wait",
+		},
+		{
+			name: "numbered attempt", taskKey: "checks", attempt: "2",
+			replacement: `{"task_id":"task-new","task_key":"ci.checks"}`,
+			wantJSON:    `{"TaskID":"task-new","TaskKey":"ci.checks","FollowCommand":"rwx results run-123 --task ci.checks --wait"}`,
+		},
+		{
+			name: "key before replacement ID is visible", taskKey: "ci.checks",
+			replacement: `{"task_key":"ci.checks"}`,
+			wantJSON:    `{"TaskKey":"ci.checks","FollowCommand":"rwx results run-123 --task ci.checks --wait"}`,
+		},
+		{
+			name:        "synthetic run task",
+			replacement: `{"task_id":"task-new"}`,
+			wantText:    "Replacement task ID: task-new\nFollow the run: rwx results run-123 --wait",
+		},
+		{
+			name:        "empty replacement",
+			replacement: `{}`,
+			wantJSON:    `{"FollowCommand":"rwx results run-123 --wait"}`,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			originalService, originalFormat := service, Format
+			originalTask, originalAttempt, originalWait := ResultsTaskKey, ResultsAttempt, ResultsWait
+			t.Cleanup(func() {
+				service, Format = originalService, originalFormat
+				ResultsTaskKey, ResultsAttempt, ResultsWait = originalTask, originalAttempt, originalWait
+			})
+
+			cmd := &cobra.Command{}
+			cmd.Flags().StringVar(&ResultsTaskKey, "task", "", "")
+			cmd.Flags().StringVar(&ResultsAttempt, "attempt", "", "")
+			inputID := "task-old"
+			if tc.taskKey != "" {
+				inputID = "run-123"
+				require.NoError(t, cmd.Flags().Set("task", tc.taskKey))
+			}
+			if tc.attempt != "" {
+				require.NoError(t, cmd.Flags().Set("attempt", tc.attempt))
+			}
+			ResultsWait, Format = true, "text"
+			if tc.wantJSON != "" {
+				Format = "json"
+			}
+
+			polls := 0
+			client := api.NewClientWithRoundTrip(func(req *http.Request) (*http.Response, error) {
+				query := req.URL.Query()
+				var body string
+				switch req.URL.Path {
+				case "/mint/api/results/run-123":
+					require.Equal(t, "summary", query.Get("view"))
+					require.Equal(t, "2", query.Get("attempt_number"))
+					body = `{"id":"task-old","attempt_number":2}`
+				case "/mint/api/results/status":
+					polls++
+					if tc.taskKey != "" && tc.attempt == "" {
+						require.Equal(t, tc.taskKey, query.Get("task_key"))
+					} else {
+						require.Equal(t, "task-old", query.Get("id"))
+					}
+					body = `{"run_id":"run-123","task_id":"task-old","run_status":{"result":"succeeded"},
+						"task_status":{"result":"failed","aborted_status":"subtasks_retried"},
+						"polling":{"completed":true},"task_replacement":` + tc.replacement + `}`
+				case "/mint/api/results/prompt":
+					require.Equal(t, "task-old", query.Get("id"))
+					body = "original prompt"
+				case "/mint/api/results/task-old":
+					body = `{"id":"task-old"}`
+				default:
+					t.Fatalf("unexpected request: %s", req.URL)
+				}
+				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			var output strings.Builder
+			service = cli.Service{Config: cli.Config{APIClient: client, Stdout: &output}}
+			require.ErrorIs(t, resultsCmd.RunE(cmd, []string{inputID}), HandledError)
+			require.Equal(t, 1, polls)
+			if tc.wantJSON != "" {
+				require.JSONEq(t, `{"RunID":"run-123","TaskID":"task-old","ID":"task-old","Completed":true,
+					"ResultStatus":"failed","ResultPrompt":"original prompt","TaskReplacement":`+tc.wantJSON+`}`, output.String())
+			} else {
+				require.Contains(t, output.String(), "Task result status: failed\nA subtask retry superseded this task attempt.\n"+tc.wantText+"\n\noriginal prompt")
+			}
+		})
 	}
 }
 
