@@ -12,6 +12,8 @@ import (
 type APIClient interface {
 	AccessToken() (string, error)
 	GetPermissionCatalog(api.GetPermissionCatalogConfig) (*api.PermissionCatalog, error)
+	GetGroupPermissions(string) (*api.GroupPermissionsResult, error)
+	ReplaceGroupPermissions(string, []api.Permission) (*api.GroupPermissionsResult, error)
 	ListServiceAccounts(api.ListServiceAccountsConfig) (*api.ListServiceAccountsResult, error)
 	ShowServiceAccount(string) (*api.ServiceAccountResult, error)
 	CreateServiceAccount(api.CreateServiceAccountConfig) (*api.CreateServiceAccountResult, error)
