@@ -43,6 +43,7 @@ func (rtf roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
 // Client is an API Client for Mint
 type Client struct {
 	http.RoundTripper
+	OnIACWarning func(string)
 
 	accessToken        string
 	accessTokenBackend accesstoken.Backend

@@ -77,6 +77,7 @@ var (
 			if err != nil {
 				return errors.Wrap(err, "unable to initialize API client")
 			}
+			c.OnIACWarning = cli.NewIACWarningPrinter(os.Stderr)
 
 			dir, err := os.Getwd()
 			if err != nil {
@@ -244,6 +245,7 @@ func init() {
 	rootCmd.AddCommand(lspCmd)
 	rootCmd.AddCommand(mcpCmd)
 	rootCmd.AddCommand(packagesCmd)
+	rootCmd.AddCommand(permissionsCmd)
 	rootCmd.AddCommand(pushCmd)
 	rootCmd.AddCommand(resolveCmd)
 	rootCmd.AddCommand(retryCmd)
@@ -253,8 +255,10 @@ func init() {
 	rootCmd.AddCommand(sshCmd)
 	rootCmd.AddCommand(updateCmd)
 	rootCmd.AddCommand(vaultsCmd)
+	rootCmd.AddCommand(serviceAccountsCmd)
 	rootCmd.AddCommand(cronsCmd)
 	rootCmd.AddCommand(concurrencyPoolsCmd)
+	rootCmd.AddCommand(groupsCmd)
 	rootCmd.AddCommand(docsCmd)
 	rootCmd.AddCommand(resultsCmd)
 	rootCmd.AddCommand(whoamiCmd)
