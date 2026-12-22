@@ -83,3 +83,49 @@ tasks:
         exit 1
       fi
       grep -Fi 'not found' <<< "$output"
+
+  - key: test-group-permissions
+    use: rwx-cli
+    cache: false
+    env:
+      RWX_ACCESS_TOKEN: ${{ vaults.rwx-cli-development.service-accounts.rwx-cli-ci.token }}
+    run: |
+      set -euo pipefail
+      rwx whoami --json | jq -e '.organization_slug == "rwx-integration-testing" and .token_kind == "service_account" and .service_account_name == "rwx-cli-ci"' >/dev/null
+      name="cli-perms-${RWX_TASK_ID}-${RWX_TASK_ATTEMPT_NUMBER}"
+      group=""
+      cleanup() {
+        status=$?
+        trap - EXIT
+        if [ -n "$group" ]; then
+          rwx groups delete "$group" --yes >/dev/null || status=1
+        fi
+        exit "$status"
+      }
+      trap cleanup EXIT
+
+      created=$(rwx groups create --name "$name" --json)
+      group="$name"
+      id=$(jq -er '.ID | select(length > 0)' <<< "$created")
+      group="$id"
+      rwx permissions list --group-id "$group" --json | jq -e '[.Permissions[] | select(.Grantable.Unscoped) | .Key] | contains(["run:read","image:access"])' >/dev/null
+      rwx groups permissions show "$name" --json | jq -e --arg id "$group" '.GroupID == $id and .Permissions == []' >/dev/null
+
+      printf '%s\n' '{"permissions":[{"key":"run:read"},{"key":"image:access"}]}' > permissions.json
+      if output=$(rwx groups permissions replace "$group" --file permissions.json </dev/null 2>&1); then
+        echo "Replacement without confirmation succeeded" >&2
+        exit 1
+      fi
+      grep -F 'use --yes to confirm' <<< "$output"
+      rwx groups permissions show "$group" --json | jq -e '.Permissions == []' >/dev/null
+      rwx groups permissions replace "$group" --file permissions.json --yes --json | jq -e --arg id "$group" '.GroupID == $id and ([.Permissions[].Key] | sort) == ["image:access","run:read"]' >/dev/null
+      rwx groups permissions show "$name" --format json | jq -e '([.Permissions[].Key] | sort) == ["image:access","run:read"]' >/dev/null
+      printf '%s\n' '{"permissions":[{"key":"run:read"}]}' | rwx groups permissions replace "$name" --file - --yes --json | jq -e '.Permissions == [{Key:"run:read",ResourceID:null}]' >/dev/null
+      if output=$(rwx groups permissions clear "$group" </dev/null 2>&1); then
+        echo "Clear without confirmation succeeded" >&2
+        exit 1
+      fi
+      grep -F 'use --yes to confirm' <<< "$output"
+      rwx groups permissions show "$group" --json | jq -e '.Permissions == [{Key:"run:read",ResourceID:null}]' >/dev/null
+      rwx groups permissions clear "$group" --yes --json | jq -e '.Permissions == []' >/dev/null
+      rwx groups permissions show "$name" --json | jq -e '.Permissions == []' >/dev/null

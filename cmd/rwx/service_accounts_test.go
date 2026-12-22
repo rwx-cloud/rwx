@@ -15,8 +15,10 @@ import (
 
 func TestServiceAccountCommands(t *testing.T) {
 	require.Same(t, serviceAccountsCmd, findSubcommand(rootCmd, "service-accounts"))
-	require.Len(t, serviceAccountsCmd.Commands(), 5)
 	require.Nil(t, newServiceAccountsListCommand().Flags().Lookup("show-token"))
+	for _, name := range []string{"list", "show", "create", "update", "deactivate", "permissions"} {
+		require.NotNil(t, findSubcommand(serviceAccountsCmd, name))
+	}
 	for _, constructor := range []func() *cobra.Command{newServiceAccountsShowCommand, newServiceAccountsUpdateCommand, newServiceAccountsDeactivateCommand} {
 		cmd := constructor()
 		require.Nil(t, cmd.Flags().Lookup("show-token"))
