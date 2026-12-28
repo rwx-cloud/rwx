@@ -234,3 +234,80 @@ tasks:
         grep -Fq 'active user' <<< "$output"
         grep -Fiq 'not found' <<< "$output"
       done
+
+  - key: test-group-service-account-membership
+    use: rwx-cli
+    cache: false
+    env:
+      RWX_ACCESS_TOKEN: ${{ vaults.rwx-cli-development.service-accounts.rwx-cli-ci.token }}
+    run: |
+      set -euo pipefail
+      rwx whoami --json | jq -e '.organization_slug == "rwx-integration-testing" and .token_kind == "service_account" and .service_account_name == "rwx-cli-ci"' >/dev/null
+      name="cli-member-${RWX_TASK_ID}-${RWX_TASK_ATTEMPT_NUMBER}"
+      groups=()
+      account_selector=()
+      expect_missing() {
+        local output
+        if output=$("$@" 2>&1); then
+          echo "Expected not found: $*" >&2
+          return 1
+        fi
+        grep -Fiq 'not found' <<< "$output"
+      }
+      cleanup() {
+        status=$?
+        trap - EXIT
+        if [ "${#account_selector[@]}" -gt 0 ]; then
+          rwx service-accounts deactivate "${account_selector[@]}" --yes >/dev/null || status=1
+          expect_missing rwx service-accounts show "${account_selector[@]}" || status=1
+        fi
+        for group in "${groups[@]}"; do
+          rwx groups delete "$group" --yes >/dev/null || status=1
+          expect_missing rwx groups show "$group" || status=1
+        done
+        exit "$status"
+      }
+      trap cleanup EXIT
+
+      for role in parent child; do
+        created=$(rwx groups create --name "$name-$role" --json)
+        groups+=("$name-$role")
+        id=$(jq -er '.ID | select(length > 0)' <<< "$created")
+        groups[${#groups[@]}-1]=$id
+      done
+      parent=${groups[0]}
+      child=${groups[1]}
+      set +x
+      created=$(rwx service-accounts create --display-name "$name" --json)
+      account_selector=(--display-name "$name")
+      account=$(jq -er '.ID | select(length > 0)' <<< "$created")
+      account_selector=("$account")
+      key=$(jq -er '.Name | select(length > 0)' <<< "$created")
+      identity=$(jq -er '.IdentityID | select(length > 0)' <<< "$created")
+      unset created
+
+      check_pair() {
+        jq -e --arg group "$1" --arg account "$account" '. == {GroupID:$group,ServiceAccountID:$account}' >/dev/null
+      }
+      printf '%s\n' '{"permissions":[{"key":"run:read"}]}' | rwx groups permissions replace "$parent" --file - --yes >/dev/null
+      rwx groups members add "$name-parent" --service-account "$key" --json | check_pair "$parent"
+      expect_missing rwx groups members show "$parent" --service-account "$identity"
+      if output=$(rwx groups members remove "$parent" --service-account "$account" </dev/null 2>&1); then
+        echo "Removal without confirmation succeeded" >&2
+        exit 1
+      fi
+      grep -Fq 'use --yes to confirm' <<< "$output"
+      rwx groups members show "$parent" --service-account "$account" --format json | check_pair "$parent"
+      if output=$(rwx groups members remove "$parent" --service-account "$key" --yes 2>&1); then
+        echo "Removed the account's only source of permissions" >&2
+        exit 1
+      fi
+      grep -Fq 'only source of permissions' <<< "$output"
+      rwx groups members show "$parent" --service-account "$key" --json | check_pair "$parent"
+
+      rwx groups relationships add --parent "$parent" --child "$child" >/dev/null
+      rwx groups members add "$child" --service-account "$account" | grep -Fq "Added service account $account directly to group $child."
+      rwx groups members remove "$name-parent" --service-account "$account" --yes --json | check_pair "$parent"
+      expect_missing rwx groups members show "$parent" --service-account "$key"
+      rwx groups members show "$child" --service-account "$key" --json | check_pair "$child"
+      rwx groups relationships show --parent "$parent" --child "$child" >/dev/null

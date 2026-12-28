@@ -110,7 +110,7 @@ func TestGroupUserMembership(t *testing.T) {
 	checkError(run("show", email), "not found")
 	checkJSON(run("add", email, "--json"))
 	checkJSON(run("show", userID, "--format", "json"))
-	require.Equal(t, "User "+userID+" is a direct member of group g.", run("show", email).stdout)
+	require.Equal(t, "Direct member of group g: user "+userID+".", run("show", email).stdout)
 	checkError(run("remove", email, "--json"), "use --yes")
 	checkJSON(run("show", email, "--json"))
 	rejection.Store(403)
@@ -123,4 +123,73 @@ func TestGroupUserMembership(t *testing.T) {
 	rejection.Store(0)
 	checkJSON(run("remove", userID, "--yes", "--json"))
 	checkError(run("show", email), "not found")
+}
+
+func TestGroupMemberSelectors(t *testing.T) {
+	useIdentityAPI(t, http.NewServeMux())
+	for _, action := range []string{"show", "add", "remove"} {
+		for _, tc := range []struct {
+			args []string
+			want string
+		}{
+			{[]string{"--user", "dev@example.com"}, "accepts 1 arg"},
+			{[]string{"Release", "Other", "--service-account", "ci"}, "accepts 1 arg"},
+			{[]string{"Release"}, "exactly one of --user or --service-account"},
+			{[]string{"Release", "--user", ""}, "exactly one"},
+			{[]string{"Release", "--service-account", " "}, "exactly one"},
+			{[]string{"Release", "--user", "dev@example.com", "--service-account", "ci"}, "not both"},
+			{[]string{"Release", "--user=", "--service-account", "ci"}, "not both"},
+		} {
+			res := runMint(t, input{args: append([]string{"groups", "members", action}, tc.args...)})
+			require.Equal(t, 1, res.exitCode)
+			require.Empty(t, res.stdout)
+			require.Contains(t, res.stderr, tc.want)
+		}
+	}
+}
+
+func TestGroupServiceAccountMembership(t *testing.T) {
+	const account = "628f8453-dc59-4c1a-9226-20d130ef6986"
+	const expected = `{"GroupID":"g","ServiceAccountID":"` + account + `"}`
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /mint/api/groups", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"groups":[{"id":"g","name":"Release"}]}`)
+	})
+	mux.HandleFunc("GET /mint/api/service_accounts", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"service_accounts":[{"id":"`+account+`","identity_id":"i","name":"ci","display_name":"Runner"}]}`)
+	})
+	mux.HandleFunc("/mint/api/group_service_account_memberships", func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			assert.Equal(t, "group_id=g&service_account_id="+account, r.URL.Query().Encode())
+		} else {
+			var body map[string]string
+			assert.NoError(t, json.NewDecoder(r.Body).Decode(&body))
+			assert.Equal(t, map[string]string{"group_id": "g", "service_account_id": account}, body)
+		}
+		if r.Method == http.MethodDelete {
+			w.WriteHeader(http.StatusConflict)
+			_, _ = io.WriteString(w, `{"errors":["Release is their only source of permissions."]}`)
+			return
+		}
+		w.Header().Set("X-RWX-Iac-Warning", `["Managed by Pulumi."]`)
+		_, _ = io.WriteString(w, `{"group_service_account_membership":{"group_id":"g","service_account_id":"`+account+`"}}`)
+	})
+	useIdentityAPI(t, mux)
+	run := func(action, selector string, flags ...string) result {
+		return runMint(t, input{args: append([]string{"groups", "members", action, "Release", "--service-account", selector}, flags...)})
+	}
+	res := run("add", "Runner")
+	require.Equal(t, 1, res.exitCode)
+	require.Contains(t, res.stderr, "not found")
+	res = run("add", "ci", "--json")
+	require.Zero(t, res.exitCode, res.stderr)
+	require.JSONEq(t, expected, res.stdout)
+	require.Equal(t, "Warning: Managed by Pulumi.", res.stderr)
+	res = run("remove", account, "--yes", "--json")
+	require.Equal(t, 1, res.exitCode)
+	require.Empty(t, res.stdout)
+	require.Contains(t, res.stderr, "only source of permissions")
+	res = run("show", account, "--format", "json")
+	require.Zero(t, res.exitCode, res.stderr)
+	require.JSONEq(t, expected, res.stdout)
 }
