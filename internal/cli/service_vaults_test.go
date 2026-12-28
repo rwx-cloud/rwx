@@ -1,6 +1,9 @@
 package cli_test
 
 import (
+	"io"
+	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/pkg/errors"
@@ -345,6 +348,69 @@ func TestService_UpdateVault(t *testing.T) {
 		require.Contains(t, s.mockStdout.String(), "Updated vault \"production\".")
 		require.Contains(t, s.mockStdout.String(), "ID: vault-1")
 	})
+}
+
+func TestUpdateVaultRepositoryPermissions(t *testing.T) {
+	replace := cli.UpdateVaultConfig{RepositoryPermissions: []string{"acme/web:main", "acme/api:refs/tags/v*"}}
+	clearGrants := cli.UpdateVaultConfig{ClearRepositoryPermissions: true}
+	const replacement = `{"name":"production","repository_permissions":[
+		{"repository_slug":"acme/web","branch_pattern":"main"},
+		{"repository_slug":"acme/api","branch_pattern":"refs/tags/v*"}
+	]}`
+	for _, tc := range []struct {
+		name      string
+		config    cli.UpdateVaultConfig
+		answer    string
+		wantPatch string
+		wantError string
+	}{
+		{"omit", cli.UpdateVaultConfig{}, "", `{"name":"production"}`, ""},
+		{"replace", replace, "y\n", replacement, ""},
+		{"clear", clearGrants, "yes\n", `{"name":"production","repository_permissions":[]}`, ""},
+		{"decline replacement", replace, "n\n", "", "aborted"},
+		{"decline clear", clearGrants, "\n", "", "aborted"},
+		{"EOF", replace, "", "", "no input provided"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := setupTestWithTTY(t)
+			s.mockStdin.WriteString(tc.answer)
+			var patch []byte
+			s.service.APIClient = api.NewClientWithRoundTrip(func(req *http.Request) (*http.Response, error) {
+				body := `{"vaults":[{"id":"vault-1","name":"deploys"}]}`
+				if req.Method == http.MethodPatch {
+					require.Equal(t, "/mint/api/vaults/vault-1", req.URL.Path)
+					var err error
+					patch, err = io.ReadAll(req.Body)
+					require.NoError(t, err)
+					body = `{"vault":{"id":"vault-1","name":"production"}}`
+				}
+				return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			cfg := tc.config
+			cfg.Vault, cfg.Name, cfg.NameSet = "deploys", "production", true
+			_, err := s.service.UpdateVault(cfg)
+			if tc.wantError != "" {
+				require.ErrorContains(t, err, tc.wantError)
+				require.Nil(t, patch)
+				require.Empty(t, s.mockStdout.String())
+				return
+			}
+			require.NoError(t, err)
+			require.JSONEq(t, tc.wantPatch, string(patch))
+		})
+	}
+}
+
+func TestUpdateVaultRejectsInvalidRepositoryPermissions(t *testing.T) {
+	s := setupTest(t)
+	for _, invalid := range []string{"", "repo", ":main", "repo:", " :main", "repo: \t", "repo:main:other"} {
+		_, err := s.service.UpdateVault(cli.UpdateVaultConfig{
+			Vault:                 "deploys",
+			RepositoryPermissions: []string{"acme/web:main", invalid},
+			Yes:                   true,
+		})
+		require.ErrorContains(t, err, "REPO_SLUG:REF_PATTERN", "permission %q", invalid)
+	}
 }
 
 func TestService_DeleteVault(t *testing.T) {

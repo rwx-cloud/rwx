@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/rwx-cloud/rwx/internal/api"
 	"github.com/rwx-cloud/rwx/internal/errors"
@@ -163,6 +164,9 @@ type UpdateVaultConfig struct {
 	NameSet                    bool
 	Unlocked                   bool
 	UnlockedSet                bool
+	RepositoryPermissions      []string
+	ClearRepositoryPermissions bool
+	Yes                        bool
 	ApprovalsEnabled           bool
 	ApprovalsEnabledSet        bool
 	RequiredApprovals          int
@@ -284,7 +288,11 @@ func (s Service) ShowVault(cfg ShowVaultConfig) (*ShowVaultResult, error) {
 }
 
 func (s Service) UpdateVault(cfg UpdateVaultConfig) (*UpdateVaultResult, error) {
-	if !cfg.NameSet && !cfg.UnlockedSet && !cfg.ApprovalsEnabledSet && !cfg.RequiredApprovalsSet && !cfg.AllowPublicRepositoriesSet {
+	if len(cfg.RepositoryPermissions) > 0 && cfg.ClearRepositoryPermissions {
+		return nil, errors.New("use either --repository-permission or --clear-repository-permissions, not both")
+	}
+	if !cfg.NameSet && !cfg.UnlockedSet && !cfg.ApprovalsEnabledSet && !cfg.RequiredApprovalsSet &&
+		!cfg.AllowPublicRepositoriesSet && len(cfg.RepositoryPermissions) == 0 && !cfg.ClearRepositoryPermissions {
 		return nil, errors.New("provide at least one field to update")
 	}
 	if cfg.NameSet && cfg.Name == "" {
@@ -292,6 +300,19 @@ func (s Service) UpdateVault(cfg UpdateVaultConfig) (*UpdateVaultResult, error) 
 	}
 
 	apiConfig := api.UpdateVaultConfig{}
+	if cfg.ClearRepositoryPermissions {
+		apiConfig.RepositoryPermissions = []api.CreateVaultRepoPermission{}
+	}
+	for _, permission := range cfg.RepositoryPermissions {
+		slug, pattern, _ := strings.Cut(permission, ":")
+		if slug == "" || pattern == "" || strings.Contains(pattern, ":") || strings.ContainsFunc(permission, unicode.IsSpace) {
+			return nil, errors.Errorf("invalid repository permission %q: expected REPO_SLUG:REF_PATTERN", permission)
+		}
+		apiConfig.RepositoryPermissions = append(apiConfig.RepositoryPermissions, api.CreateVaultRepoPermission{
+			RepositorySlug: slug,
+			BranchPattern:  pattern,
+		})
+	}
 	if cfg.NameSet {
 		apiConfig.Name = &cfg.Name
 	}
@@ -311,6 +332,15 @@ func (s Service) UpdateVault(cfg UpdateVaultConfig) (*UpdateVaultResult, error) 
 	vaultID, err := s.resolveVaultID(cfg.Vault)
 	if err != nil {
 		return nil, err
+	}
+	if apiConfig.RepositoryPermissions != nil {
+		prompt := fmt.Sprintf("Replace repository grants on vault %q, removing any repository grants you omitted?", cfg.Vault)
+		if cfg.ClearRepositoryPermissions {
+			prompt = fmt.Sprintf("Remove all repository grants from vault %q?", cfg.Vault)
+		}
+		if err := s.confirmDestruction(prompt, cfg.Yes); err != nil {
+			return nil, err
+		}
 	}
 	apiConfig.VaultID = vaultID
 	apiResult, err := s.APIClient.UpdateVault(apiConfig)

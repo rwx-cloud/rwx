@@ -69,6 +69,9 @@ var vaultsShowCmd = &cobra.Command{
 var (
 	updateVaultName                    string
 	updateVaultUnlocked                bool
+	updateVaultRepoPerms               []string
+	updateVaultClearRepoPerms          bool
+	updateVaultYes                     bool
 	updateVaultApprovalsEnabled        bool
 	updateVaultRequiredApprovals       int
 	updateVaultAllowPublicRepositories bool
@@ -82,6 +85,9 @@ var (
 				NameSet:                    cmd.Flags().Changed("name"),
 				Unlocked:                   updateVaultUnlocked,
 				UnlockedSet:                cmd.Flags().Changed("unlocked"),
+				RepositoryPermissions:      updateVaultRepoPerms,
+				ClearRepositoryPermissions: updateVaultClearRepoPerms,
+				Yes:                        updateVaultYes,
 				ApprovalsEnabled:           updateVaultApprovalsEnabled,
 				ApprovalsEnabledSet:        cmd.Flags().Changed("approvals-enabled"),
 				RequiredApprovals:          updateVaultRequiredApprovals,
@@ -94,6 +100,15 @@ var (
 		},
 		Short: "Update a vault",
 		Use:   "update NAME_OR_ID [flags]",
+		Long: `Update a vault. Omitted fields stay unchanged.
+
+Specify --repository-permission once for each grant to keep or add.
+This removes every repository grant you omit. To remove all repository
+grants, use --clear-repository-permissions instead. Both actions require
+confirmation or --yes.
+
+To change one grant at a time, use rwx vaults access allow or
+rwx vaults access revoke.`,
 	}
 )
 
@@ -624,6 +639,10 @@ func init() {
 
 	vaultsUpdateCmd.Flags().StringVar(&updateVaultName, "name", "", "the new name of the vault")
 	vaultsUpdateCmd.Flags().BoolVar(&updateVaultUnlocked, "unlocked", false, "whether the vault should be unlocked")
+	vaultsUpdateCmd.Flags().StringArrayVar(&updateVaultRepoPerms, "repository-permission", nil, "replace all repository grants with `REPO_SLUG:REF_PATTERN` (repeatable)")
+	vaultsUpdateCmd.Flags().BoolVar(&updateVaultClearRepoPerms, "clear-repository-permissions", false, "remove all repository grants")
+	vaultsUpdateCmd.MarkFlagsMutuallyExclusive("repository-permission", "clear-repository-permissions")
+	vaultsUpdateCmd.Flags().BoolVarP(&updateVaultYes, "yes", "y", false, "skip confirmation when replacing or clearing repository grants")
 	vaultsUpdateCmd.Flags().BoolVar(&updateVaultApprovalsEnabled, "approvals-enabled", false, "whether approvals should be enabled")
 	vaultsUpdateCmd.Flags().IntVar(&updateVaultRequiredApprovals, "required-approvals", 0, "the number of approvals required when approvals are enabled")
 	vaultsUpdateCmd.Flags().BoolVar(&updateVaultAllowPublicRepositories, "allow-public-repositories", false, "whether public repositories may access the vault")
