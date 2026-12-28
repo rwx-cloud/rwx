@@ -215,12 +215,13 @@ type ShowVaultResult struct {
 }
 
 type UpdateVaultConfig struct {
-	VaultID                  string  `json:"-"`
-	Name                     *string `json:"name,omitempty"`
-	Unlocked                 *bool   `json:"unlocked,omitempty"`
-	ApprovalsEnabled         *bool   `json:"approvals_enabled,omitempty"`
-	RequiredApprovals        *int    `json:"required_approvals,omitempty"`
-	OpenSourceReposCanAccess *bool   `json:"open_source_repos_can_access,omitempty"`
+	VaultID                  string                      `json:"-"`
+	Name                     *string                     `json:"name,omitempty"`
+	Unlocked                 *bool                       `json:"unlocked,omitempty"`
+	RepositoryPermissions    []CreateVaultRepoPermission `json:"repository_permissions,omitzero"`
+	ApprovalsEnabled         *bool                       `json:"approvals_enabled,omitempty"`
+	RequiredApprovals        *int                        `json:"required_approvals,omitempty"`
+	OpenSourceReposCanAccess *bool                       `json:"open_source_repos_can_access,omitempty"`
 }
 
 type UpdateVaultResult struct {
