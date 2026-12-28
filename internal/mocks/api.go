@@ -87,11 +87,15 @@ type API struct {
 	MockRunStatus                               func(api.RunStatusConfig) (api.RunStatusResult, error)
 	MockGetRunDetails                           func(api.RunDetailsConfig) (map[string]any, error)
 	MockListRuns                                func(api.ListRunsConfig) (*api.ListRunsResult, error)
+	MockLookupUserID                            func(string) (string, error)
 	MockListGroups                              func(api.ListGroupsConfig) (*api.ListGroupsResult, error)
 	MockShowGroup                               func(string) (*api.GroupResult, error)
 	MockCreateGroup                             func(api.CreateGroupConfig) (*api.GroupResult, error)
 	MockUpdateGroup                             func(string, api.UpdateGroupConfig) (*api.GroupResult, error)
 	MockDeleteGroup                             func(string) error
+	MockShowGroupMembership                     func(api.GroupMembership) (*api.GroupMembership, error)
+	MockAddGroupMembership                      func(api.GroupMembership) (*api.GroupMembership, error)
+	MockRemoveGroupMembership                   func(api.GroupMembership) error
 	MockShowGroupRelationship                   func(api.GroupRelationship) (*api.GroupRelationshipResult, error)
 	MockAddGroupRelationship                    func(api.GroupRelationship) (*api.GroupRelationshipResult, error)
 	MockRemoveGroupRelationship                 func(api.GroupRelationship) error
@@ -125,6 +129,13 @@ func (c *API) AccessToken() (string, error) {
 	}
 
 	return "", errors.New("MockAccessToken was not configured")
+}
+
+func (c *API) LookupUserID(selector string) (string, error) {
+	if c.MockLookupUserID != nil {
+		return c.MockLookupUserID(selector)
+	}
+	return "", errors.New("MockLookupUserID was not configured")
 }
 
 func (c *API) GetSkillContent() (string, error) {
