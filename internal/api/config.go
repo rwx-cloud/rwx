@@ -157,9 +157,14 @@ type DocsTokenResult struct {
 	Token string `json:"token"`
 }
 
+type VaultSelector struct {
+	VaultName string `json:"vault_name,omitempty"`
+	VaultID   string `json:"vault_id,omitempty"`
+}
+
 type SetSecretsInVaultConfig struct {
-	Secrets   []Secret `json:"secrets"`
-	VaultName string   `json:"vault_name"`
+	VaultSelector
+	Secrets []Secret `json:"secrets"`
 }
 
 type Secret struct {
@@ -377,7 +382,7 @@ type DeleteVaultAccessGrantConfig struct {
 type DeleteVaultAccessGrantResult struct{}
 
 type ListSecretsConfig struct {
-	VaultName string
+	VaultSelector
 }
 
 type ListSecretsResult struct {
@@ -390,15 +395,15 @@ type SecretInfo struct {
 }
 
 type DeleteSecretConfig struct {
+	VaultSelector
 	SecretName string
-	VaultName  string
 }
 
 type DeleteSecretResult struct{}
 
 type SetVarConfig struct {
-	VaultName string `json:"vault_name"`
-	Var       Var    `json:"var"`
+	VaultSelector
+	Var Var `json:"var"`
 }
 
 type Var struct {
@@ -409,8 +414,8 @@ type Var struct {
 type SetVarResult struct{}
 
 type ShowVarConfig struct {
-	VarName   string
-	VaultName string
+	VaultSelector
+	VarName string
 }
 
 type ShowVarResult struct {
@@ -419,7 +424,7 @@ type ShowVarResult struct {
 }
 
 type ListVarsConfig struct {
-	VaultName string
+	VaultSelector
 }
 
 type ListVarsResult struct {
@@ -427,17 +432,17 @@ type ListVarsResult struct {
 }
 
 type DeleteVarConfig struct {
-	VarName   string
-	VaultName string
+	VaultSelector
+	VarName string
 }
 
 type DeleteVarResult struct{}
 
 type CreateVaultOidcTokenConfig struct {
-	VaultName string `json:"vault_name"`
-	Name      string `json:"name,omitempty"`
-	Audience  string `json:"audience,omitempty"`
-	Provider  string `json:"provider,omitempty"`
+	VaultSelector
+	Name     string `json:"name,omitempty"`
+	Audience string `json:"audience,omitempty"`
+	Provider string `json:"provider,omitempty"`
 }
 
 type VaultIdentity struct {

@@ -24,10 +24,6 @@ func (c DeleteSecretConfig) Validate() error {
 		return errors.New("the secret name must be provided")
 	}
 
-	if c.Vault == "" {
-		return errors.New("the vault name must be provided")
-	}
-
 	return nil
 }
 
@@ -39,6 +35,10 @@ func (s Service) DeleteSecret(cfg DeleteSecretConfig) (*DeleteSecretResult, erro
 		return nil, errors.Wrap(err, "validation failed")
 	}
 
+	vault, err := s.resolveVaultSelector(cfg.Vault)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.confirmDestruction(
 		fmt.Sprintf("Delete secret %q from vault %q?", cfg.SecretName, cfg.Vault),
 		cfg.Yes,
@@ -47,8 +47,8 @@ func (s Service) DeleteSecret(cfg DeleteSecretConfig) (*DeleteSecretResult, erro
 	}
 
 	_, err = s.APIClient.DeleteSecret(api.DeleteSecretConfig{
-		SecretName: cfg.SecretName,
-		VaultName:  cfg.Vault,
+		VaultSelector: vault,
+		SecretName:    cfg.SecretName,
 	})
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to delete secret")
@@ -81,10 +81,6 @@ type SetSecretsInVaultConfig struct {
 }
 
 func (c SetSecretsInVaultConfig) Validate() error {
-	if c.Vault == "" {
-		return errors.New("the vault name must be provided")
-	}
-
 	if len(c.Secrets) == 0 && c.File == "" {
 		return errors.New("the secrets to set must be provided")
 	}
@@ -143,9 +139,13 @@ func (s Service) SetSecretsInVault(cfg SetSecretsInVaultConfig) (*api.SetSecrets
 		secrets[0].Description = cfg.Description
 	}
 
+	vault, err := s.resolveVaultSelector(cfg.Vault)
+	if err != nil {
+		return nil, err
+	}
 	result, err := s.APIClient.SetSecretsInVault(api.SetSecretsInVaultConfig{
-		VaultName: cfg.Vault,
-		Secrets:   secrets,
+		VaultSelector: vault,
+		Secrets:       secrets,
 	})
 
 	if err != nil {
@@ -175,13 +175,6 @@ type ListSecretsConfig struct {
 	Json  bool
 }
 
-func (c ListSecretsConfig) Validate() error {
-	if c.Vault == "" {
-		return errors.New("the vault name must be provided")
-	}
-	return nil
-}
-
 type SecretInfo struct {
 	Name        string
 	Description *string
@@ -192,11 +185,12 @@ type ListSecretsResult struct {
 }
 
 func (s Service) ListSecrets(cfg ListSecretsConfig) (*ListSecretsResult, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, errors.Wrap(err, "validation failed")
+	vault, err := s.resolveVaultSelector(cfg.Vault)
+	if err != nil {
+		return nil, err
 	}
 
-	apiResult, err := s.APIClient.ListSecrets(api.ListSecretsConfig{VaultName: cfg.Vault})
+	apiResult, err := s.APIClient.ListSecrets(api.ListSecretsConfig{VaultSelector: vault})
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to list secrets")
 	}

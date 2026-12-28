@@ -1209,8 +1209,15 @@ func (c Client) DeleteVaultAccessGrant(cfg DeleteVaultAccessGrantConfig) (*Delet
 	return &DeleteVaultAccessGrantResult{}, nil
 }
 
+func (v VaultSelector) vaultQuery() string {
+	if v.VaultID != "" {
+		return "vault_id=" + url.QueryEscape(v.VaultID)
+	}
+	return "vault_name=" + url.QueryEscape(v.VaultName)
+}
+
 func (c Client) ListSecrets(cfg ListSecretsConfig) (*ListSecretsResult, error) {
-	endpoint := fmt.Sprintf("/mint/api/vaults/secrets?vault_name=%s", url.QueryEscape(cfg.VaultName))
+	endpoint := "/mint/api/vaults/secrets?" + cfg.vaultQuery()
 	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to create new HTTP request")
@@ -1239,10 +1246,7 @@ func (c Client) ListSecrets(cfg ListSecretsConfig) (*ListSecretsResult, error) {
 }
 
 func (c Client) DeleteSecret(cfg DeleteSecretConfig) (*DeleteSecretResult, error) {
-	endpoint := fmt.Sprintf("/mint/api/vaults/secrets/%s?vault_name=%s",
-		url.PathEscape(cfg.SecretName),
-		url.QueryEscape(cfg.VaultName),
-	)
+	endpoint := fmt.Sprintf("/mint/api/vaults/secrets/%s?%s", url.PathEscape(cfg.SecretName), cfg.vaultQuery())
 
 	req, err := http.NewRequest(http.MethodDelete, endpoint, nil)
 	if err != nil {
@@ -1301,10 +1305,7 @@ func (c Client) SetVar(cfg SetVarConfig) (*SetVarResult, error) {
 }
 
 func (c Client) ShowVar(cfg ShowVarConfig) (*ShowVarResult, error) {
-	endpoint := fmt.Sprintf("/mint/api/vaults/vars/%s?vault_name=%s",
-		url.PathEscape(cfg.VarName),
-		url.QueryEscape(cfg.VaultName),
-	)
+	endpoint := fmt.Sprintf("/mint/api/vaults/vars/%s?%s", url.PathEscape(cfg.VarName), cfg.vaultQuery())
 
 	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -1335,7 +1336,7 @@ func (c Client) ShowVar(cfg ShowVarConfig) (*ShowVarResult, error) {
 }
 
 func (c Client) ListVars(cfg ListVarsConfig) (*ListVarsResult, error) {
-	endpoint := fmt.Sprintf("/mint/api/vaults/vars?vault_name=%s", url.QueryEscape(cfg.VaultName))
+	endpoint := "/mint/api/vaults/vars?" + cfg.vaultQuery()
 	req, err := http.NewRequest(http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to create new HTTP request")
@@ -1364,10 +1365,7 @@ func (c Client) ListVars(cfg ListVarsConfig) (*ListVarsResult, error) {
 }
 
 func (c Client) DeleteVar(cfg DeleteVarConfig) (*DeleteVarResult, error) {
-	endpoint := fmt.Sprintf("/mint/api/vaults/vars/%s?vault_name=%s",
-		url.PathEscape(cfg.VarName),
-		url.QueryEscape(cfg.VaultName),
-	)
+	endpoint := fmt.Sprintf("/mint/api/vaults/vars/%s?%s", url.PathEscape(cfg.VarName), cfg.vaultQuery())
 
 	req, err := http.NewRequest(http.MethodDelete, endpoint, nil)
 	if err != nil {

@@ -404,7 +404,7 @@ func TestAPIClient_SetSecretsInVault(t *testing.T) {
 	t.Run("distinguishes omitted and empty descriptions", func(t *testing.T) {
 		clear := ""
 		body := api.SetSecretsInVaultConfig{
-			VaultName: "default",
+			VaultSelector: api.VaultSelector{VaultName: "default"},
 			Secrets: []api.Secret{
 				{Name: "ABC", Secret: "123"},
 				{Name: "DEF", Secret: "456", Description: &clear},
@@ -511,7 +511,7 @@ func TestAPIClient_ListVaultData(t *testing.T) {
 			return &http.Response{Status: "200 OK", StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 		}
 
-		result, err := api.NewClientWithRoundTrip(roundTrip).ListSecrets(api.ListSecretsConfig{VaultName: "deploys & releases"})
+		result, err := api.NewClientWithRoundTrip(roundTrip).ListSecrets(api.ListSecretsConfig{VaultSelector: api.VaultSelector{VaultName: "deploys & releases"}})
 		require.NoError(t, err)
 		require.Equal(t, "API_KEY", result.Secrets[0].Name)
 		require.Equal(t, "Production API key", *result.Secrets[0].Description)
@@ -527,7 +527,7 @@ func TestAPIClient_ListVaultData(t *testing.T) {
 			return &http.Response{Status: "200 OK", StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 		}
 
-		result, err := api.NewClientWithRoundTrip(roundTrip).ListVars(api.ListVarsConfig{VaultName: "default"})
+		result, err := api.NewClientWithRoundTrip(roundTrip).ListVars(api.ListVarsConfig{VaultSelector: api.VaultSelector{VaultName: "default"}})
 		require.NoError(t, err)
 		require.Equal(t, "API_URL", result.Vars[0].Name)
 		require.Equal(t, "https://example.com", result.Vars[0].Value)
@@ -2526,7 +2526,7 @@ func TestAPIClient_VaultOidcTokens(t *testing.T) {
 			return &http.Response{Status: "201 Created", StatusCode: http.StatusCreated, Body: io.NopCloser(strings.NewReader(tokenJSON))}, nil
 		})
 
-		result, err := client.CreateVaultOidcToken(api.CreateVaultOidcTokenConfig{VaultName: "deploys", Provider: "aws"})
+		result, err := client.CreateVaultOidcToken(api.CreateVaultOidcTokenConfig{VaultSelector: api.VaultSelector{VaultName: "deploys"}, Provider: "aws"})
 		require.NoError(t, err)
 		require.Equal(t, "token-1", result.ID)
 		require.Equal(t, "vault-1", result.Vault.ID)

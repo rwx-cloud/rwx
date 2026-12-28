@@ -12,6 +12,52 @@ import (
 )
 
 func TestService_SetVars(t *testing.T) {
+	const id = "5e4689f2-f2a5-4470-8dd8-e0f076b68741"
+	const otherID = "cd9f402a-72ee-4b70-955c-54cb609b70ba"
+
+	t.Run("uses the same vault ID for every var in a UUID-named vault", func(t *testing.T) {
+		s := setupTest(t)
+		s.mockAPI.MockListVaults = func() (*api.ListVaultsResult, error) {
+			return &api.ListVaultsResult{Vaults: []api.Vault{{ID: otherID, Name: id}}}, nil
+		}
+		s.mockAPI.MockSetVar = func(cfg api.SetVarConfig) (*api.SetVarResult, error) {
+			require.Equal(t, api.VaultSelector{VaultID: otherID}, cfg.VaultSelector)
+			return &api.SetVarResult{}, nil
+		}
+
+		result, err := s.service.SetVars(cli.SetVarsConfig{Vault: id, Vars: []string{"ABC=123", "DEF=xyz"}})
+
+		require.NoError(t, err)
+		require.Equal(t, []string{"ABC", "DEF"}, result.SetVars)
+	})
+
+	for _, tc := range []struct {
+		name   string
+		vaults []api.Vault
+		err    error
+		want   string
+	}{
+		{name: "missing ID", vaults: []api.Vault{{ID: otherID, Name: "default"}}, want: `vault "` + id + `" was not found`},
+		{name: "name and ID collision", vaults: []api.Vault{{ID: id, Name: "deploys"}, {ID: otherID, Name: id}}, want: "more than one vault matches"},
+		{name: "lookup failed", err: errors.New("permission denied"), want: "unable to find vault: permission denied"},
+	} {
+		t.Run("does not write when "+tc.name, func(t *testing.T) {
+			s := setupTest(t)
+			s.mockAPI.MockListVaults = func() (*api.ListVaultsResult, error) {
+				return &api.ListVaultsResult{Vaults: tc.vaults}, tc.err
+			}
+			s.mockAPI.MockSetVar = func(api.SetVarConfig) (*api.SetVarResult, error) {
+				t.Fatal("unexpected var write")
+				return nil, nil
+			}
+
+			_, err := s.service.SetVars(cli.SetVarsConfig{Vault: id, Vars: []string{"ABC=123"}, Json: true})
+
+			require.ErrorContains(t, err, tc.want)
+			require.Empty(t, s.mockStdout.String())
+		})
+	}
+
 	t.Run("when unable to set vars", func(t *testing.T) {
 		s := setupTest(t)
 

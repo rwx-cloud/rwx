@@ -100,6 +100,15 @@ func TestVaultPublicRepositoryAccess(t *testing.T) {
 	}
 }
 
+func TestVaultSelectorDefaults(t *testing.T) {
+	for _, group := range []*cobra.Command{vaultsSecretsCmd, vaultsVarsCmd} {
+		for _, cmd := range group.Commands() {
+			require.Equal(t, "default", cmd.Flags().Lookup("vault").DefValue, cmd.CommandPath())
+			require.NoError(t, cmd.ValidateRequiredFlags())
+		}
+	}
+}
+
 func TestVaultOidcTokenCommands(t *testing.T) {
 	require.Same(t, vaultsOidcTokensCmd, findSubcommand(vaultsCmd, "oidc-tokens"))
 	require.Len(t, vaultsOidcTokensCmd.Commands(), 5)
