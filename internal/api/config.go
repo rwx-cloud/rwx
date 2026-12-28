@@ -163,8 +163,9 @@ type SetSecretsInVaultConfig struct {
 }
 
 type Secret struct {
-	Name   string `json:"name"`
-	Secret string `json:"secret"`
+	Name        string  `json:"name"`
+	Secret      string  `json:"secret"`
+	Description *string `json:"description,omitempty"`
 }
 
 type SetSecretsInVaultResult struct {

@@ -140,27 +140,26 @@ var (
 )
 
 var (
-	secretsSetVault string
-	secretsSetFile  string
+	secretsSetVault       string
+	secretsSetFile        string
+	secretsSetDescription string
 
 	vaultsSecretsSetCmd = &cobra.Command{
 		RunE: func(cmd *cobra.Command, args []string) error {
-			var secrets []string
-			if len(args) >= 0 {
-				secrets = args
-			}
-
-			useJson := useJsonOutput()
-			_, err := service.SetSecretsInVault(cli.SetSecretsInVaultConfig{
+			cfg := cli.SetSecretsInVaultConfig{
 				Vault:   secretsSetVault,
 				File:    secretsSetFile,
-				Secrets: secrets,
-				Json:    useJson,
-			})
+				Secrets: args,
+				Json:    useJsonOutput(),
+			}
+			if cmd.Flags().Changed("description") {
+				cfg.Description = &secretsSetDescription
+			}
+			_, err := service.SetSecretsInVault(cfg)
 			return err
 		},
 		Short: "Set secrets in a vault",
-		Use:   "set [flags] [SECRETNAME=secretvalue]",
+		Use:   "set [KEY=value ...]",
 	}
 )
 
@@ -635,6 +634,7 @@ func init() {
 	// vaults secrets set
 	vaultsSecretsSetCmd.Flags().StringVar(&secretsSetVault, "vault", "default", "the name of the vault to set the secrets in")
 	vaultsSecretsSetCmd.Flags().StringVar(&secretsSetFile, "file", "", "the path to a file in dotenv format to read the secrets from")
+	vaultsSecretsSetCmd.Flags().StringVar(&secretsSetDescription, "description", "", `description for a single secret (use "" to clear it)`)
 	vaultsSecretsCmd.AddCommand(vaultsSecretsSetCmd)
 
 	vaultsSecretsListCmd.Flags().StringVar(&secretsListVault, "vault", "default", "the name of the vault to list secrets from")

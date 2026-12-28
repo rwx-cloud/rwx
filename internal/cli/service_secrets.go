@@ -73,10 +73,11 @@ func (s Service) DeleteSecret(cfg DeleteSecretConfig) (*DeleteSecretResult, erro
 }
 
 type SetSecretsInVaultConfig struct {
-	Secrets []string
-	Vault   string
-	File    string
-	Json    bool
+	Secrets     []string
+	Vault       string
+	File        string
+	Description *string
+	Json        bool
 }
 
 func (c SetSecretsInVaultConfig) Validate() error {
@@ -101,7 +102,7 @@ func (s Service) SetSecretsInVault(cfg SetSecretsInVaultConfig) (*api.SetSecrets
 	for i := range cfg.Secrets {
 		key, value, found := strings.Cut(cfg.Secrets[i], "=")
 		if !found {
-			return nil, errors.New(fmt.Sprintf("Invalid secret '%s'. Secrets must be specified in the form 'KEY=value'.", cfg.Secrets[i]))
+			return nil, errors.WrapSentinel(errors.New("specify each secret as KEY=value"), errors.ErrBadRequest)
 		}
 		secrets = append(secrets, api.Secret{
 			Name:   key,
@@ -124,7 +125,7 @@ func (s Service) SetSecretsInVault(cfg SetSecretsInVaultConfig) (*api.SetSecrets
 		dotenvMap := make(map[string]string)
 		err = dotenv.ParseBytes(fileContent, dotenvMap)
 		if err != nil {
-			return nil, errors.Wrapf(err, "error while parsing %q", cfg.File)
+			return nil, errors.WrapSentinel(errors.Errorf("invalid dotenv format in %q", cfg.File), errors.ErrBadRequest)
 		}
 
 		for key, value := range dotenvMap {
@@ -133,6 +134,13 @@ func (s Service) SetSecretsInVault(cfg SetSecretsInVaultConfig) (*api.SetSecrets
 				Secret: value,
 			})
 		}
+	}
+
+	if cfg.Description != nil {
+		if len(secrets) != 1 {
+			return nil, errors.WrapSentinel(errors.New("--description requires exactly one secret"), errors.ErrBadRequest)
+		}
+		secrets[0].Description = cfg.Description
 	}
 
 	result, err := s.APIClient.SetSecretsInVault(api.SetSecretsInVaultConfig{

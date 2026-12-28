@@ -6,13 +6,49 @@ import (
 	"sort"
 	"testing"
 
-	"github.com/pkg/errors"
 	"github.com/rwx-cloud/rwx/internal/api"
 	"github.com/rwx-cloud/rwx/internal/cli"
+	"github.com/rwx-cloud/rwx/internal/errors"
 	"github.com/stretchr/testify/require"
 )
 
 func TestService_SettingSecrets(t *testing.T) {
+	t.Run("rejects invalid input before writing without exposing values", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			secrets []string
+			dotenv  string
+			message string
+		}{
+			{"positional", []string{"A=private", "B=private"}, "", "exactly one secret"},
+			{"dotenv", nil, "A=private\nB=private", "exactly one secret"},
+			{"mixed", []string{"A=private"}, "B=private", "exactly one secret"},
+			{"empty file", nil, "# no secrets", "exactly one secret"},
+			{"missing equals", []string{"private"}, "", "KEY=value"},
+			{"unterminated quote", nil, `A="private`, "invalid dotenv format"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				s := setupTest(t)
+				s.mockAPI.MockSetSecretsInVault = func(api.SetSecretsInVaultConfig) (*api.SetSecretsInVaultResult, error) {
+					t.Fatal("attempted to write invalid secrets")
+					return nil, nil
+				}
+				clear := ""
+				cfg := cli.SetSecretsInVaultConfig{Vault: "default", Secrets: tc.secrets, Description: &clear}
+				if tc.dotenv != "" {
+					cfg.File = filepath.Join(s.tmp, "secrets.env")
+					require.NoError(t, os.WriteFile(cfg.File, []byte(tc.dotenv), 0o600))
+				}
+
+				_, err := s.service.SetSecretsInVault(cfg)
+				require.ErrorIs(t, err, errors.ErrBadRequest)
+				require.ErrorContains(t, err, tc.message)
+				require.NotContains(t, err.Error(), "private")
+				require.Empty(t, s.mockStdout.String())
+			})
+		}
+	})
+
 	t.Run("when unable to set secrets", func(t *testing.T) {
 		s := setupTest(t)
 
