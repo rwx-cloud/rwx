@@ -98,6 +98,11 @@ tasks:
     init:
       ref: ${{ init.commit-sha }}
 
+  - key: run-rwx-users-test
+    call: ${{ run.dir }}/integration/users-test.yml
+    init:
+      ref: ${{ init.commit-sha }}
+
   - key: run-rwx-permissions-test
     call: ${{ run.dir }}/integration/permissions-test.yml
     init:

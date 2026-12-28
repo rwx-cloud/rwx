@@ -256,6 +256,7 @@ func init() {
 	rootCmd.AddCommand(updateCmd)
 	rootCmd.AddCommand(vaultsCmd)
 	rootCmd.AddCommand(serviceAccountsCmd)
+	rootCmd.AddCommand(usersCmd)
 	rootCmd.AddCommand(cronsCmd)
 	rootCmd.AddCommand(concurrencyPoolsCmd)
 	rootCmd.AddCommand(groupsCmd)

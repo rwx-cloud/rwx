@@ -88,6 +88,7 @@ type APIClient interface {
 	RunStatus(api.RunStatusConfig) (api.RunStatusResult, error)
 	GetRunDetails(api.RunDetailsConfig) (map[string]any, error)
 	ListRuns(api.ListRunsConfig) (*api.ListRunsResult, error)
+	ShowUser(string) (*api.User, error)
 	ListGroups(api.ListGroupsConfig) (*api.ListGroupsResult, error)
 	ShowGroup(string) (*api.GroupResult, error)
 	CreateGroup(api.CreateGroupConfig) (*api.GroupResult, error)

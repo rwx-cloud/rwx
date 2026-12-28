@@ -87,6 +87,7 @@ type API struct {
 	MockRunStatus                               func(api.RunStatusConfig) (api.RunStatusResult, error)
 	MockGetRunDetails                           func(api.RunDetailsConfig) (map[string]any, error)
 	MockListRuns                                func(api.ListRunsConfig) (*api.ListRunsResult, error)
+	MockShowUser                                func(string) (*api.User, error)
 	MockListGroups                              func(api.ListGroupsConfig) (*api.ListGroupsResult, error)
 	MockShowGroup                               func(string) (*api.GroupResult, error)
 	MockCreateGroup                             func(api.CreateGroupConfig) (*api.GroupResult, error)
@@ -125,6 +126,13 @@ func (c *API) AccessToken() (string, error) {
 	}
 
 	return "", errors.New("MockAccessToken was not configured")
+}
+
+func (c *API) ShowUser(selector string) (*api.User, error) {
+	if c.MockShowUser != nil {
+		return c.MockShowUser(selector)
+	}
+	return nil, errors.New("MockShowUser was not configured")
 }
 
 func (c *API) GetSkillContent() (string, error) {
