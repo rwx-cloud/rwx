@@ -200,7 +200,17 @@ tasks:
       set -euo pipefail
       rwx whoami --json | jq -e '.organization_slug == "rwx-integration-testing" and .token_kind == "service_account" and .service_account_name == "rwx-cli-ci"' >/dev/null
       name="cli-member-${RWX_TASK_ID}-${RWX_TASK_ATTEMPT_NUMBER}"
+      email="jason@rwx.com"
       group=""
+      expect_no_membership() {
+        local output
+        if output=$(rwx groups members show "$group" --user "$email" --json 2>&1); then
+          echo "Unexpected direct user membership" >&2
+          return 1
+        fi
+        grep -Fq 'unable to show direct group membership' <<< "$output"
+        grep -Fiq 'not found' <<< "$output"
+      }
       cleanup() {
         status=$?
         trap - EXIT
@@ -220,12 +230,8 @@ tasks:
       group=$name
       group_id=$(jq -er '.ID | select(length > 0)' <<< "$created")
       group=$group_id
-      if output=$(rwx groups members show "$group" --user JASON@rwx.com --json 2>&1); then
-        echo "Unexpected membership in a new group" >&2
-        exit 1
-      fi
-      grep -Fq 'unable to show direct group membership' <<< "$output"
-      grep -Fiq 'not found' <<< "$output"
+      rwx groups permissions show "$group" --json | jq -e --arg id "$group" '.GroupID == $id and .Permissions == []' >/dev/null
+      expect_no_membership
       for selector in "missing-$RWX_TASK_ID@example.invalid" "$(cat /proc/sys/kernel/random/uuid)"; do
         if output=$(rwx groups members show "$group" --user "$selector" --json 2>&1); then
           echo "Unexpected user match" >&2
@@ -234,6 +240,22 @@ tasks:
         grep -Fq 'active user' <<< "$output"
         grep -Fiq 'not found' <<< "$output"
       done
+
+      added=$(rwx groups members add "$group" --user "$email" --json)
+      user_id=$(jq -er '.UserID | select(length > 0)' <<< "$added")
+      check_pair() {
+        jq -e --arg group "$group" --arg user "$user_id" '. == {GroupID:$group,UserID:$user}' >/dev/null
+      }
+      check_pair <<< "$added"
+      rwx groups members show "$name" --user "${email^^}" --format json | check_pair
+      if output=$(rwx groups members remove "$group" --user "$email" </dev/null 2>&1); then
+        echo "Removal without confirmation succeeded" >&2
+        exit 1
+      fi
+      grep -Fq 'use --yes to confirm' <<< "$output"
+      rwx groups members show "$group" --user "$user_id" --json | check_pair
+      rwx groups members remove "$group" --user "$email" --yes --json | check_pair
+      expect_no_membership
 
   - key: test-group-service-account-membership
     use: rwx-cli
