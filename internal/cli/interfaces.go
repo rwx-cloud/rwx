@@ -88,11 +88,15 @@ type APIClient interface {
 	RunStatus(api.RunStatusConfig) (api.RunStatusResult, error)
 	GetRunDetails(api.RunDetailsConfig) (map[string]any, error)
 	ListRuns(api.ListRunsConfig) (*api.ListRunsResult, error)
+	LookupUserID(string) (string, error)
 	ListGroups(api.ListGroupsConfig) (*api.ListGroupsResult, error)
 	ShowGroup(string) (*api.GroupResult, error)
 	CreateGroup(api.CreateGroupConfig) (*api.GroupResult, error)
 	UpdateGroup(string, api.UpdateGroupConfig) (*api.GroupResult, error)
 	DeleteGroup(string) error
+	ShowGroupMembership(api.GroupMembership) (*api.GroupMembership, error)
+	AddGroupMembership(api.GroupMembership) (*api.GroupMembership, error)
+	RemoveGroupMembership(api.GroupMembership) error
 	ShowGroupRelationship(api.GroupRelationship) (*api.GroupRelationshipResult, error)
 	AddGroupRelationship(api.GroupRelationship) (*api.GroupRelationshipResult, error)
 	RemoveGroupRelationship(api.GroupRelationship) error
