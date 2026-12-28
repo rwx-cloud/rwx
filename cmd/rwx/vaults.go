@@ -651,35 +651,35 @@ func init() {
 	vaultsCmd.AddCommand(vaultsDeleteCmd)
 
 	// vaults secrets set
-	vaultsSecretsSetCmd.Flags().StringVar(&secretsSetVault, "vault", "default", "the name of the vault to set the secrets in")
+	vaultsSecretsSetCmd.Flags().StringVar(&secretsSetVault, "vault", "default", "vault name or ID")
 	vaultsSecretsSetCmd.Flags().StringVar(&secretsSetFile, "file", "", "the path to a file in dotenv format to read the secrets from")
 	vaultsSecretsSetCmd.Flags().StringVar(&secretsSetDescription, "description", "", `description for a single secret (use "" to clear it)`)
 	vaultsSecretsCmd.AddCommand(vaultsSecretsSetCmd)
 
-	vaultsSecretsListCmd.Flags().StringVar(&secretsListVault, "vault", "default", "the name of the vault to list secrets from")
+	vaultsSecretsListCmd.Flags().StringVar(&secretsListVault, "vault", "default", "vault name or ID")
 	vaultsSecretsCmd.AddCommand(vaultsSecretsListCmd)
 
 	// vaults secrets delete
-	vaultsSecretsDeleteCmd.Flags().StringVar(&secretsDeleteVault, "vault", "default", "the name of the vault to delete the secret from")
+	vaultsSecretsDeleteCmd.Flags().StringVar(&secretsDeleteVault, "vault", "default", "vault name or ID")
 	vaultsSecretsDeleteCmd.Flags().BoolVarP(&secretsDeleteYes, "yes", "y", false, "skip confirmation prompt")
 	vaultsSecretsCmd.AddCommand(vaultsSecretsDeleteCmd)
 
 	vaultsCmd.AddCommand(vaultsSecretsCmd)
 
 	// vaults vars set
-	vaultsVarsSetCmd.Flags().StringVar(&varsSetVault, "vault", "default", "the name of the vault to set the vars in")
+	vaultsVarsSetCmd.Flags().StringVar(&varsSetVault, "vault", "default", "vault name or ID")
 	vaultsVarsSetCmd.Flags().StringVar(&varsSetFile, "file", "", "the path to a file in dotenv format to read the vars from")
 	vaultsVarsCmd.AddCommand(vaultsVarsSetCmd)
 
-	vaultsVarsListCmd.Flags().StringVar(&varsListVault, "vault", "default", "the name of the vault to list vars from")
+	vaultsVarsListCmd.Flags().StringVar(&varsListVault, "vault", "default", "vault name or ID")
 	vaultsVarsCmd.AddCommand(vaultsVarsListCmd)
 
 	// vaults vars show
-	vaultsVarsShowCmd.Flags().StringVar(&varsShowVault, "vault", "default", "the name of the vault to show the var from")
+	vaultsVarsShowCmd.Flags().StringVar(&varsShowVault, "vault", "default", "vault name or ID")
 	vaultsVarsCmd.AddCommand(vaultsVarsShowCmd)
 
 	// vaults vars delete
-	vaultsVarsDeleteCmd.Flags().StringVar(&varsDeleteVault, "vault", "default", "the name of the vault to delete the var from")
+	vaultsVarsDeleteCmd.Flags().StringVar(&varsDeleteVault, "vault", "default", "vault name or ID")
 	vaultsVarsDeleteCmd.Flags().BoolVarP(&varsDeleteYes, "yes", "y", false, "skip confirmation prompt")
 	vaultsVarsCmd.AddCommand(vaultsVarsDeleteCmd)
 
@@ -721,7 +721,7 @@ func init() {
 	_ = vaultsOidcTokensListCmd.MarkFlagRequired("vault")
 	vaultsOidcTokensCmd.AddCommand(vaultsOidcTokensListCmd)
 
-	vaultsOidcTokensCreateCmd.Flags().StringVar(&oidcTokenCreateVault, "vault", "", "the name of the vault to create the OIDC token in")
+	vaultsOidcTokensCreateCmd.Flags().StringVar(&oidcTokenCreateVault, "vault", "", "vault name or ID (required)")
 	_ = vaultsOidcTokensCreateCmd.MarkFlagRequired("vault")
 	vaultsOidcTokensCreateCmd.Flags().StringVar(&oidcTokenCreateName, "name", "", "the name of the OIDC token (required unless --provider is given)")
 	vaultsOidcTokensCreateCmd.Flags().StringVar(&oidcTokenCreateAudience, "audience", "", "the audience for the OIDC token (required unless --provider is given; always required for gcp)")
@@ -770,7 +770,7 @@ func init() {
 	vaultsCmd.AddCommand(vaultsServiceAccountsCmd)
 
 	// vaults set-secrets (alias for backwards compatibility)
-	vaultsSetSecretsCmd.Flags().StringVar(&setSecretsVault, "vault", "default", "the name of the vault to set the secrets in")
+	vaultsSetSecretsCmd.Flags().StringVar(&setSecretsVault, "vault", "default", "vault name or ID")
 	vaultsSetSecretsCmd.Flags().StringVar(&setSecretsFile, "file", "", "the path to a file in dotenv format to read the secrets from")
 	vaultsCmd.AddCommand(vaultsSetSecretsCmd)
 }

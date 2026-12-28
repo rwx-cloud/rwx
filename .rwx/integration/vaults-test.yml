@@ -157,6 +157,77 @@ tasks:
     env:
       RWX_ACCESS_TOKEN: ${{ vaults.rwx-cli-development.service-accounts.rwx-cli-ci.token }}
 
+  - key: test-vault-selectors
+    use: rwx-cli
+    cache: false
+    env:
+      RWX_ACCESS_TOKEN: ${{ vaults.rwx-cli-development.service-accounts.rwx-cli-ci.token }}
+    run: |
+      set -euo pipefail
+      rwx whoami --json | jq -e '.organization_slug == "rwx-integration-testing" and .token_kind == "service_account" and .service_account_name == "rwx-cli-ci"' >/dev/null
+
+      name="cli-selector-${RWX_TASK_ID}-${RWX_TASK_ATTEMPT_NUMBER}"
+      uuid_name=$(cat /proc/sys/kernel/random/uuid)
+      key="CLI_${RWX_TASK_ID//-/_}_${RWX_TASK_ATTEMPT_NUMBER}"
+      primary=""
+      other=""
+      cleanup() {
+        status=$?
+        trap - EXIT
+        for vault in "$other" "$primary"; do
+          [ -n "$vault" ] || continue
+          if rwx vaults secrets list --vault "$vault" --json | jq -e --arg key "$key" 'any(.Secrets[]; .Name == $key)' >/dev/null; then
+            rwx vaults secrets delete "$key" --vault "$vault" --yes >/dev/null || status=1
+          fi
+          rwx vaults delete "$vault" --yes >/dev/null || status=1
+        done
+        rwx vaults list --json | jq -e --arg name "$name" --arg uuid "$uuid_name" --arg id "${id:-}" '
+          all(.Vaults[]; .Name != $name and .Name != $uuid and .Name != $id and .ID != $id)
+        ' >/dev/null || status=1
+        exit "$status"
+      }
+      trap cleanup EXIT
+
+      created=$(rwx vaults create --name "$name" --json)
+      primary="$name"
+      id=$(jq -er '.ID | select(length > 0)' <<< "$created")
+      created=$(rwx vaults create --name "$uuid_name" --json)
+      other="$uuid_name"
+      other_id=$(jq -er '.ID | select(length > 0)' <<< "$created")
+      other="$other_id"
+
+      rwx vaults secrets set --vault "$id" "$key=fixture" --description "Deploy key" --json | jq -e --arg key "$key" --arg id "$id" '.Vault == $id and .SetSecrets == [$key]' >/dev/null
+      rwx vaults secrets list --vault "$name" --json | jq -e --arg key "$key" '.Secrets == [{Name: $key, Description: "Deploy key"}]' >/dev/null
+      rwx vaults secrets list --vault "$id" | grep -F "$key"
+      rwx vaults secrets delete "$key" --vault "$id" --yes --json | jq -e --arg key "$key" '.Secret == $key' >/dev/null
+      rwx vaults secrets list --vault "$name" --json | jq -e '.Secrets == []' >/dev/null
+
+      rwx vaults vars set --vault "$uuid_name" "$key=other"
+      rwx vaults vars set --vault "$id" "$key=primary" --json | jq -e --arg key "$key" '.SetVars == [$key]' >/dev/null
+      [ "$(rwx vaults vars show "$key" --vault "$name")" = primary ]
+      rwx vaults vars show "$key" --vault "$id" --json | jq -e '.Value == "primary"' >/dev/null
+      rwx vaults vars list --vault "$id" --json | jq -e --arg key "$key" '.Vars == [{Name: $key, Value: "primary"}]' >/dev/null
+      rwx vaults vars delete "$key" --vault "$id" --yes
+      rwx vaults vars list --vault "$name" --json | jq -e '.Vars == []' >/dev/null
+
+      rwx vaults oidc-tokens create --vault "$id" --name "$name" --audience https://rwx.com --json | jq -e \
+        --arg id "$id" --arg name "$name" '.Vault == {ID: $id, Name: $name} and .Name == $name' >/dev/null
+      rwx vaults oidc-tokens show "$name" --vault "$name" --json | jq -e --arg id "$id" '.Vault.ID == $id' >/dev/null
+
+      rwx vaults update "$other_id" --name "$id" >/dev/null
+      if output=$(rwx vaults vars set --vault "$id" "$key=wrong" 2>&1); then
+        echo "An ambiguous selector wrote a var" >&2
+        exit 1
+      fi
+      grep -F 'more than one vault matches' <<< "$output"
+      rwx vaults vars list --vault "$name" --json | jq -e '.Vars == []' >/dev/null
+      [ "$(rwx vaults vars show "$key" --vault "$other_id")" = other ]
+      if output=$(rwx vaults secrets set --vault "$uuid_name" "$key=wrong" 2>&1); then
+        echo "A missing vault ID wrote a secret" >&2
+        exit 1
+      fi
+      grep -F "vault \"$uuid_name\" was not found" <<< "$output"
+
   - key: test-vault-lifecycle
     use: rwx-cli
     run: |

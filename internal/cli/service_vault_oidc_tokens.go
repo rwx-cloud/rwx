@@ -95,27 +95,51 @@ func (s Service) resolveVaultID(vault string) (string, error) {
 		return "", errors.New("the vault name or ID must be provided")
 	}
 
-	result, err := s.APIClient.ListVaults()
-	if err != nil {
-		return "", errors.Wrap(err, "unable to find vault")
-	}
-
-	matches := make([]api.Vault, 0, 1)
-	for _, candidate := range result.Vaults {
-		if candidate.ID == vault || candidate.Name == vault {
-			matches = append(matches, candidate)
-		}
-	}
-	if len(matches) > 1 {
-		return "", errors.Errorf("more than one vault matches %q; use its ID", vault)
-	}
-	if len(matches) == 1 {
-		return matches[0].ID, nil
+	id, err := s.findVaultID(vault, vault)
+	if err != nil || id != "" {
+		return id, err
 	}
 	if _, err := uuid.Parse(vault); err == nil {
 		return vault, nil
 	}
 	return "", errors.Errorf("vault %q was not found", vault)
+}
+
+func (s Service) resolveVaultSelector(vault string) (api.VaultSelector, error) {
+	if vault == "" {
+		return api.VaultSelector{}, errors.WrapSentinel(errors.New("provide a vault name or ID with --vault"), errors.ErrBadRequest)
+	}
+	if uuid.Validate(vault) != nil {
+		return api.VaultSelector{VaultName: vault}, nil
+	}
+
+	id, err := s.findVaultID(vault, uuid.MustParse(vault).String())
+	if err != nil {
+		return api.VaultSelector{}, err
+	}
+	if id == "" {
+		return api.VaultSelector{}, errors.WrapSentinel(errors.Errorf("vault %q was not found", vault), errors.ErrNotFound)
+	}
+	return api.VaultSelector{VaultID: id}, nil
+}
+
+func (s Service) findVaultID(name, id string) (string, error) {
+	result, err := s.APIClient.ListVaults()
+	if err != nil {
+		return "", errors.Wrap(err, "unable to find vault")
+	}
+
+	var match string
+	for _, candidate := range result.Vaults {
+		if candidate.ID != id && candidate.Name != name {
+			continue
+		}
+		if match != "" && match != candidate.ID {
+			return "", errors.WrapSentinel(errors.Errorf("more than one vault matches %q; use its ID if you supplied a name, or its name if you supplied an ID", name), errors.ErrBadRequest)
+		}
+		match = candidate.ID
+	}
+	return match, nil
 }
 
 func (s Service) resolveVaultOidcToken(vaultID, token string) (*api.VaultOidcToken, error) {
@@ -163,11 +187,15 @@ func (s Service) CreateVaultOidcToken(cfg CreateVaultOidcTokenConfig) (*CreateVa
 		}
 	}
 
+	vault, err := s.resolveVaultSelector(cfg.Vault)
+	if err != nil {
+		return nil, err
+	}
 	apiResult, err := s.APIClient.CreateVaultOidcToken(api.CreateVaultOidcTokenConfig{
-		VaultName: cfg.Vault,
-		Name:      cfg.Name,
-		Audience:  cfg.Audience,
-		Provider:  cfg.Provider,
+		VaultSelector: vault,
+		Name:          cfg.Name,
+		Audience:      cfg.Audience,
+		Provider:      cfg.Provider,
 	})
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to create OIDC token")

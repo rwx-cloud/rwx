@@ -20,10 +20,6 @@ type SetVarsConfig struct {
 }
 
 func (c SetVarsConfig) Validate() error {
-	if c.Vault == "" {
-		return errors.New("the vault name must be provided")
-	}
-
 	if len(c.Vars) == 0 && c.File == "" {
 		return errors.New("the vars to set must be provided")
 	}
@@ -79,12 +75,17 @@ func (s Service) SetVars(cfg SetVarsConfig) (*SetVarsResult, error) {
 		}
 	}
 
+	vault, err := s.resolveVaultSelector(cfg.Vault)
+	if err != nil {
+		return nil, err
+	}
+
 	setVars := []string{}
 	var setErrors []string
 	for _, v := range vars {
 		_, err := s.APIClient.SetVar(api.SetVarConfig{
-			VaultName: cfg.Vault,
-			Var:       v,
+			VaultSelector: vault,
+			Var:           v,
 		})
 		if err != nil {
 			setErrors = append(setErrors, fmt.Sprintf("%s: %s", v.Name, err.Error()))
@@ -128,10 +129,6 @@ func (c ShowVarConfig) Validate() error {
 		return errors.New("the var name must be provided")
 	}
 
-	if c.Vault == "" {
-		return errors.New("the vault name must be provided")
-	}
-
 	return nil
 }
 
@@ -146,9 +143,13 @@ func (s Service) ShowVar(cfg ShowVarConfig) (*ShowVarResult, error) {
 		return nil, errors.Wrap(err, "validation failed")
 	}
 
+	vault, err := s.resolveVaultSelector(cfg.Vault)
+	if err != nil {
+		return nil, err
+	}
 	apiResult, err := s.APIClient.ShowVar(api.ShowVarConfig{
-		VarName:   cfg.VarName,
-		VaultName: cfg.Vault,
+		VaultSelector: vault,
+		VarName:       cfg.VarName,
 	})
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to show var")
@@ -182,13 +183,6 @@ type ListVarsConfig struct {
 	Json  bool
 }
 
-func (c ListVarsConfig) Validate() error {
-	if c.Vault == "" {
-		return errors.New("the vault name must be provided")
-	}
-	return nil
-}
-
 type VarInfo struct {
 	Name  string
 	Value string
@@ -199,11 +193,12 @@ type ListVarsResult struct {
 }
 
 func (s Service) ListVars(cfg ListVarsConfig) (*ListVarsResult, error) {
-	if err := cfg.Validate(); err != nil {
-		return nil, errors.Wrap(err, "validation failed")
+	vault, err := s.resolveVaultSelector(cfg.Vault)
+	if err != nil {
+		return nil, err
 	}
 
-	apiResult, err := s.APIClient.ListVars(api.ListVarsConfig{VaultName: cfg.Vault})
+	apiResult, err := s.APIClient.ListVars(api.ListVarsConfig{VaultSelector: vault})
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to list vars")
 	}
@@ -249,10 +244,6 @@ func (c DeleteVarConfig) Validate() error {
 		return errors.New("the var name must be provided")
 	}
 
-	if c.Vault == "" {
-		return errors.New("the vault name must be provided")
-	}
-
 	return nil
 }
 
@@ -264,6 +255,10 @@ func (s Service) DeleteVar(cfg DeleteVarConfig) (*DeleteVarResult, error) {
 		return nil, errors.Wrap(err, "validation failed")
 	}
 
+	vault, err := s.resolveVaultSelector(cfg.Vault)
+	if err != nil {
+		return nil, err
+	}
 	if err := s.confirmDestruction(
 		fmt.Sprintf("Delete var %q from vault %q?", cfg.VarName, cfg.Vault),
 		cfg.Yes,
@@ -272,8 +267,8 @@ func (s Service) DeleteVar(cfg DeleteVarConfig) (*DeleteVarResult, error) {
 	}
 
 	_, err = s.APIClient.DeleteVar(api.DeleteVarConfig{
-		VarName:   cfg.VarName,
-		VaultName: cfg.Vault,
+		VaultSelector: vault,
+		VarName:       cfg.VarName,
 	})
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to delete var")
