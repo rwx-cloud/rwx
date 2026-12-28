@@ -70,6 +70,76 @@ tasks:
     env:
       RWX_ACCESS_TOKEN: ${{ vaults.rwx-cli-development.service-accounts.rwx-cli-ci.token }}
 
+  - key: test-vault-secret-descriptions
+    use: rwx-cli
+    cache: false
+    env:
+      RWX_ACCESS_TOKEN: ${{ vaults.rwx-cli-development.service-accounts.rwx-cli-ci.token }}
+    run: |
+      set -euo pipefail
+      rwx whoami --json | jq -e '.organization_slug == "rwx-integration-testing" and .token_kind == "service_account" and .service_account_name == "rwx-cli-ci"' >/dev/null
+      vault="cli-secret-${RWX_TASK_ID}-${RWX_TASK_ATTEMPT_NUMBER}"
+      created=false
+      cleanup() {
+        status=$?
+        trap - EXIT
+        if [ "$created" = true ]; then
+          names=$(rwx vaults secrets list --vault "$vault" --json | jq -r '.Secrets[].Name') || status=1
+          for name in $names; do
+            rwx vaults secrets delete "$name" --vault "$vault" --yes >/dev/null || status=1
+          done
+          rwx vaults delete "$vault" --yes >/dev/null || status=1
+          rwx vaults list --json | jq -e --arg vault "$vault" 'all(.Vaults[]; .Name != $vault)' >/dev/null || status=1
+        fi
+        exit "$status"
+      }
+      trap cleanup EXIT
+      rwx vaults create --name "$vault" >/dev/null
+      created=true
+
+      check_description() {
+        rwx vaults secrets list --vault "$vault" --json | jq -e --arg description "$1" '
+          .Secrets == [{Name: "API_KEY", Description: $description}]' >/dev/null
+      }
+      reject_batch() {
+        if output=$(rwx vaults secrets set --vault "$vault" "$@" 2>&1); then
+          echo "Accepted a description for multiple secrets" >&2
+          exit 1
+        fi
+        [[ "$output" == *"--description requires exactly one secret"* && "$output" != *"$value"* ]]
+        check_description "Deploy key"
+      }
+
+      value="fixture-${RWX_TASK_ID}"
+      output=$(rwx vaults secrets set "API_KEY=$value" --vault "$vault" --description "Deploy key" 2>&1)
+      [[ "$output" == "Successfully set the following secrets: API_KEY" ]]
+      check_description "Deploy key"
+
+      output=$(rwx vaults secrets set "API_KEY=$value-rotated" --vault "$vault" --json 2>&1)
+      jq -e --arg vault "$vault" '. == {Vault: $vault, SetSecrets: ["API_KEY"]}' <<< "$output" >/dev/null
+      check_description "Deploy key"
+
+      printf 'OTHER=%s\n' "$value-other" > secrets.env
+      reject_batch "API_KEY=$value-new" "OTHER=$value-other" --description "Rejected"
+      reject_batch "API_KEY=$value-new" --file secrets.env --description "" --json
+      printf 'API_KEY=%s\n' "$value-new" >> secrets.env
+      reject_batch --file secrets.env --description "Rejected"
+
+      printf 'API_KEY=%s\n' "$value-file" > secrets.env
+      output=$(rwx vaults secrets set --vault "$vault" --file secrets.env --description "From dotenv" --json 2>&1)
+      jq -e --arg vault "$vault" '. == {Vault: $vault, SetSecrets: ["API_KEY"]}' <<< "$output" >/dev/null
+      check_description "From dotenv"
+      output=$(rwx vaults secrets list --vault "$vault" 2>&1)
+      [[ "$output" == *"API_KEY"*"From dotenv"* && "$output" != *"$value"* ]]
+
+      output=$(rwx vaults secrets set "API_KEY=$value-final" --vault "$vault" --description "" 2>&1)
+      [[ "$output" == "Successfully set the following secrets: API_KEY" ]]
+      check_description ""
+
+      output=$(rwx vaults secrets set "OTHER=$value-other" --vault "$vault" --file secrets.env --json 2>&1)
+      jq -e --arg vault "$vault" '.Vault == $vault and (.SetSecrets | sort) == ["API_KEY", "OTHER"]' <<< "$output" >/dev/null
+      [[ "$output" != *"$value"* ]]
+
   - key: test-vault-vars-list
     use: rwx-cli
     run: |

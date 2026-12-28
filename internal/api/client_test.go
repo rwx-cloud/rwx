@@ -401,19 +401,25 @@ func TestAPIClient_Whoami(t *testing.T) {
 }
 
 func TestAPIClient_SetSecretsInVault(t *testing.T) {
-	t.Run("makes the request", func(t *testing.T) {
+	t.Run("distinguishes omitted and empty descriptions", func(t *testing.T) {
+		clear := ""
 		body := api.SetSecretsInVaultConfig{
 			VaultName: "default",
-			Secrets:   []api.Secret{{Name: "ABC", Secret: "123"}},
+			Secrets: []api.Secret{
+				{Name: "ABC", Secret: "123"},
+				{Name: "DEF", Secret: "456", Description: &clear},
+			},
 		}
-		bodyBytes, _ := json.Marshal(body)
 
 		roundTrip := func(req *http.Request) (*http.Response, error) {
 			require.Equal(t, "/mint/api/vaults/secrets", req.URL.Path)
+			data, err := io.ReadAll(req.Body)
+			require.NoError(t, err)
+			require.JSONEq(t, `{"vault_name":"default","secrets":[{"name":"ABC","secret":"123"},{"name":"DEF","secret":"456","description":""}]}`, string(data))
 			return &http.Response{
 				Status:     "200 OK",
 				StatusCode: 200,
-				Body:       io.NopCloser(bytes.NewReader(bodyBytes)),
+				Body:       io.NopCloser(strings.NewReader(`{"set_secrets":["ABC","DEF"]}`)),
 			}, nil
 		}
 
