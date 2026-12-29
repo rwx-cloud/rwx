@@ -44,6 +44,8 @@ func (rtf roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) {
 type Client struct {
 	http.RoundTripper
 	OnIACWarning func(string)
+	// RetryProgress, when non-nil, receives a notice before each wait on a rate limit.
+	RetryProgress io.Writer
 
 	accessToken        string
 	accessTokenBackend accesstoken.Backend
@@ -93,22 +95,31 @@ func NewClientWithRoundTrip(rt func(*http.Request) (*http.Response, error)) Clie
 }
 
 // RoundTrip retries explicit Cloud unavailability responses, including writes:
-// Cloud must reject the operation before returning 503 with Retry-After.
+// Cloud must reject the operation before returning 503 with Retry-After. Rate
+// limit responses with Retry-After are retried only for GET requests.
 func (c Client) RoundTrip(req *http.Request) (*http.Response, error) {
-	for attempt := 0; ; attempt++ {
+	const maxAttempts = 5
+	for attempt := 1; ; attempt++ {
 		resp, err := c.RoundTripper.RoundTrip(req)
 		if err == nil && resp.StatusCode == http.StatusUnauthorized {
 			defer resp.Body.Close()
 			return nil, decodeResponseJSON(resp, nil)
 		}
-		if err != nil || resp.StatusCode != http.StatusServiceUnavailable || attempt >= 4 {
+		if err != nil || attempt >= maxAttempts {
 			return resp, err
+		}
+		rateLimited := resp.StatusCode == http.StatusTooManyRequests && req.Method == http.MethodGet
+		if !rateLimited && resp.StatusCode != http.StatusServiceUnavailable {
+			return resp, nil
 		}
 		delay, ok := retryAfterDelay(resp.Header.Get("Retry-After"), time.Now())
 		if !ok || (req.Body != nil && req.Body != http.NoBody && req.GetBody == nil) {
 			return resp, nil
 		}
 		resp.Body.Close()
+		if rateLimited && c.RetryProgress != nil {
+			fmt.Fprintf(c.RetryProgress, "rate limited by RWX, retrying in %ds (attempt %d/%d)\n", int(delay.Round(time.Second).Seconds()), attempt+1, maxAttempts)
+		}
 		timer := time.NewTimer(delay)
 		select {
 		case <-req.Context().Done():
@@ -2429,6 +2440,8 @@ func classifyHTTPStatusError(statusCode int, errMsg string) error {
 		return errors.WrapSentinel(errors.New(errMsg), errors.ErrUnauthenticated)
 	case statusCode == http.StatusNotFound:
 		return errors.Wrap(ErrNotFound, errMsg)
+	case statusCode == http.StatusTooManyRequests:
+		return &RateLimitedError{Message: errMsg}
 	case statusCode >= 500 && statusCode < 600:
 		return errors.WrapSentinel(errors.New(errMsg), errors.ErrInternalServerError)
 	}

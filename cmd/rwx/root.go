@@ -78,6 +78,7 @@ var (
 				return errors.Wrap(err, "unable to initialize API client")
 			}
 			c.OnIACWarning = cli.NewIACWarningPrinter(os.Stderr)
+			c.RetryProgress = os.Stderr
 
 			dir, err := os.Getwd()
 			if err != nil {
@@ -153,7 +154,8 @@ func initTelemetry() {
 	}
 
 	collector := telemetry.NewCollector()
-	retryRT := retry.NewRoundTripper(c)
+	// Bypass the client's Retry-After waits, which would delay CLI exit.
+	retryRT := retry.NewRoundTripper(c.RoundTripper)
 	statsRT := telemetry.NewStatsRoundTripper(retryRT)
 	sender := telemetry.NewSender(collector, statsRT)
 	telem = telemetry.New(collector, sender, statsRT)

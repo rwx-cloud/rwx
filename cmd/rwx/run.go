@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/rwx-cloud/rwx/internal/api"
 	"github.com/rwx-cloud/rwx/internal/cli"
 	"github.com/rwx-cloud/rwx/internal/errors"
 
@@ -155,7 +156,11 @@ var (
 					details, err := service.GetRunDetails(cli.GetRunDetailsConfig{
 						RunID: runResult.RunID,
 					})
-					if err != nil {
+					var rateErr *api.RateLimitedError
+					if errors.As(err, &rateErr) {
+						// The run already finished, so report its status rather than failing.
+						fmt.Fprintf(service.Stderr, "Warning: omitting full results from the output: %s\n", err)
+					} else if err != nil {
 						return err
 					}
 					if len(details) > 0 {

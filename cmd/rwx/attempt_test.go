@@ -242,6 +242,50 @@ func TestResultsSupersededAttempt(t *testing.T) {
 	}
 }
 
+func TestResultsRateLimitedDetails(t *testing.T) {
+	for _, tc := range []struct {
+		name, result string
+		completed    bool
+		wantErr      error
+	}{
+		{name: "in progress", result: "no_result"},
+		{name: "failed", result: "failed", completed: true, wantErr: HandledError},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			originalService, originalFormat := service, Format
+			t.Cleanup(func() { service, Format = originalService, originalFormat })
+
+			detailCalls := 0
+			client := api.NewClientWithRoundTrip(func(req *http.Request) (*http.Response, error) {
+				status, body := http.StatusOK, ""
+				switch req.URL.Path {
+				case "/mint/api/results/status":
+					body = fmt.Sprintf(`{"run_id":"run-123","run_status":{"result":%q},"polling":{"completed":%t}}`, tc.result, tc.completed)
+				case "/mint/api/results/prompt":
+					body = "run prompt"
+				case "/mint/api/results/run-123":
+					detailCalls++
+					status, body = http.StatusTooManyRequests, `{"error":"Too many different runs"}`
+				default:
+					t.Fatalf("unexpected request: %s", req.URL)
+				}
+				return &http.Response{StatusCode: status, Header: http.Header{"Retry-After": {"0"}}, Body: io.NopCloser(strings.NewReader(body))}, nil
+			})
+			var stdout, stderr strings.Builder
+			service = cli.Service{Config: cli.Config{APIClient: client, Stdout: &stdout, Stderr: &stderr}}
+			Format = "json"
+			cmd := &cobra.Command{}
+			cmd.Flags().String("task", "", "")
+			cmd.Flags().String("attempt", "", "")
+
+			require.ErrorIs(t, resultsCmd.RunE(cmd, []string{"run-123"}), tc.wantErr)
+			require.Equal(t, 5, detailCalls)
+			require.JSONEq(t, fmt.Sprintf(`{"RunID":"run-123","ResultStatus":%q,"Completed":%t,"ResultPrompt":"run prompt"}`, tc.result, tc.completed), stdout.String())
+			require.Equal(t, "Warning: omitting full results from the output: Too many different runs\n", stderr.String())
+		})
+	}
+}
+
 func TestTaskAttemptCommandsRejectInvalidSelection(t *testing.T) {
 	for _, command := range []*cobra.Command{resultsCmd, logsCmd} {
 		for _, tc := range []struct {

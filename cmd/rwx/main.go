@@ -206,6 +206,8 @@ func classifyError(err error) string {
 		return "shallow_clone"
 	case errors.Is(err, internalerrors.ErrMissingDependency):
 		return "missing_dependency"
+	case errors.Is(err, internalerrors.ErrRateLimited):
+		return "rate_limited"
 	default:
 		return "unknown"
 	}

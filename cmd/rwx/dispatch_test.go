@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -13,18 +14,21 @@ import (
 
 func TestDispatchOutput(t *testing.T) {
 	cases := []struct {
-		name   string
-		flag   string
-		value  string
-		wait   bool
-		tty    bool
-		failed bool
+		name    string
+		flag    string
+		value   string
+		wait    bool
+		tty     bool
+		failed  bool
+		limited bool
 	}{
 		{name: "json", flag: "json", value: "true"},
 		{name: "format json", flag: "format", value: "json"},
 		{name: "json wait", flag: "json", value: "true", wait: true},
 		{name: "format json wait", flag: "format", value: "json", wait: true},
 		{name: "json wait failed", flag: "json", value: "true", wait: true, failed: true},
+		{name: "json wait rate limited", flag: "json", value: "true", wait: true, limited: true},
+		{name: "json wait failed rate limited", flag: "json", value: "true", wait: true, failed: true, limited: true},
 		{name: "json tty", flag: "json", value: "true", tty: true},
 		{name: "text", flag: "format", value: "text"},
 		{name: "text wait", flag: "format", value: "text", wait: true},
@@ -94,10 +98,14 @@ func TestDispatchOutput(t *testing.T) {
 					return "Run prompt", nil
 				},
 				MockGetRunDetails: func(api.RunDetailsConfig) (map[string]any, error) {
+					if tc.limited {
+						return nil, &api.RateLimitedError{Message: "Too many different runs"}
+					}
 					return map[string]any{}, nil
 				},
 			}
-			service = cli.Service{Config: cli.Config{APIClient: mockAPI, Stdout: stdout, StdoutIsTTY: tc.tty}}
+			var stderr bytes.Buffer
+			service = cli.Service{Config: cli.Config{APIClient: mockAPI, Stdout: stdout, StdoutIsTTY: tc.tty, Stderr: &stderr}}
 
 			err = dispatchCmd.RunE(dispatchCmd, []string{"test-dispatch"})
 			if tc.failed {
@@ -110,6 +118,12 @@ func TestDispatchOutput(t *testing.T) {
 				require.Equal(t, 2, statusPolls)
 			} else {
 				require.Zero(t, statusPolls)
+			}
+
+			if tc.limited {
+				require.Equal(t, "Warning: omitting full results from the output: Too many different runs\n", stderr.String())
+			} else {
+				require.Empty(t, stderr.String())
 			}
 
 			output := readStdout()
