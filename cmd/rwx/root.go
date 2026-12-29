@@ -258,6 +258,7 @@ func init() {
 	rootCmd.AddCommand(serviceAccountsCmd)
 	rootCmd.AddCommand(cronsCmd)
 	rootCmd.AddCommand(concurrencyPoolsCmd)
+	rootCmd.AddCommand(newDirectoriesCommand())
 	rootCmd.AddCommand(groupsCmd)
 	rootCmd.AddCommand(docsCmd)
 	rootCmd.AddCommand(resultsCmd)

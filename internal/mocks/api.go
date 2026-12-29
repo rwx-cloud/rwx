@@ -1,6 +1,7 @@
 package mocks
 
 import (
+	"context"
 	"io"
 
 	"github.com/rwx-cloud/rwx/internal/api"
@@ -87,6 +88,13 @@ type API struct {
 	MockRunStatus                               func(api.RunStatusConfig) (api.RunStatusResult, error)
 	MockGetRunDetails                           func(api.RunDetailsConfig) (map[string]any, error)
 	MockListRuns                                func(api.ListRunsConfig) (*api.ListRunsResult, error)
+	MockLookupDirectory                         func(string) (*api.DirectoryEntry, error)
+	MockLookupDirectoryGroup                    func(string, string) (*api.DirectoryEntry, error)
+	MockShowDirectoryGroupMapping               func(context.Context, string) (*api.DirectoryGroupMappingResult, error)
+	MockCreateDirectoryGroupMapping             func(context.Context, api.DirectoryGroupMapping) (*api.DirectoryGroupMappingResult, error)
+	MockUpdateDirectoryGroupMapping             func(context.Context, string, string) (*api.DirectoryGroupMappingResult, error)
+	MockRemoveDirectoryGroupMapping             func(context.Context, string) (*api.DirectoryGroupMappingResult, error)
+	MockGetMappingReconciliation                func(context.Context, string, string) (api.MappingReconciliation, error)
 	MockLookupUserID                            func(string) (string, error)
 	MockListGroups                              func(api.ListGroupsConfig) (*api.ListGroupsResult, error)
 	MockShowGroup                               func(string) (*api.GroupResult, error)

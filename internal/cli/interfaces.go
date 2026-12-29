@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"io"
 
 	"github.com/rwx-cloud/rwx/internal/api"
@@ -88,6 +89,13 @@ type APIClient interface {
 	RunStatus(api.RunStatusConfig) (api.RunStatusResult, error)
 	GetRunDetails(api.RunDetailsConfig) (map[string]any, error)
 	ListRuns(api.ListRunsConfig) (*api.ListRunsResult, error)
+	LookupDirectory(string) (*api.DirectoryEntry, error)
+	LookupDirectoryGroup(string, string) (*api.DirectoryEntry, error)
+	ShowDirectoryGroupMapping(context.Context, string) (*api.DirectoryGroupMappingResult, error)
+	CreateDirectoryGroupMapping(context.Context, api.DirectoryGroupMapping) (*api.DirectoryGroupMappingResult, error)
+	UpdateDirectoryGroupMapping(context.Context, string, string) (*api.DirectoryGroupMappingResult, error)
+	RemoveDirectoryGroupMapping(context.Context, string) (*api.DirectoryGroupMappingResult, error)
+	GetMappingReconciliation(context.Context, string, string) (api.MappingReconciliation, error)
 	LookupUserID(string) (string, error)
 	ListGroups(api.ListGroupsConfig) (*api.ListGroupsResult, error)
 	ShowGroup(string) (*api.GroupResult, error)
