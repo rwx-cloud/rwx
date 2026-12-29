@@ -169,7 +169,11 @@ list of JSON fields, see https://rwx.com/docs/results or run:
 					RunID:   runID,
 					TaskKey: taskKey,
 				})
-				if err != nil {
+				var rateErr *api.RateLimitedError
+				if errors.As(err, &rateErr) {
+					// The status is already known, so report it rather than failing.
+					fmt.Fprintf(service.Stderr, "Warning: omitting full results from the output: %s\n", err)
+				} else if err != nil {
 					return err
 				}
 				if len(details) > 0 {

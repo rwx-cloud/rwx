@@ -54,17 +54,26 @@ func (e *InvalidRunFilterError) Unwrap() error {
 	return errors.ErrBadRequest
 }
 
-// RateLimitedError surfaces a 429 from the runs index. The server replies with an
-// empty body, so the CLI synthesizes its own message from the Retry-After window.
+// RateLimitedError surfaces a 429 that was not retried or outlasted its retries.
+// Without a Message from the server, the CLI synthesizes one from the
+// Retry-After window.
 type RateLimitedError struct {
 	RetryAfterSeconds int
+	Message           string
 }
 
 func (e *RateLimitedError) Error() string {
+	if e.Message != "" {
+		return e.Message
+	}
 	if e.RetryAfterSeconds > 0 {
 		return fmt.Sprintf("rate limited by RWX. Retry after %d seconds.", e.RetryAfterSeconds)
 	}
 	return "rate limited by RWX. Please retry shortly."
+}
+
+func (e *RateLimitedError) Unwrap() error {
+	return errors.ErrRateLimited
 }
 
 // queryParams maps the config onto the index's accepted parameters. Each filter

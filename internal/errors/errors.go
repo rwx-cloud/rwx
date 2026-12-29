@@ -77,6 +77,7 @@ var (
 	ErrUnauthenticated           = errors.New("unauthenticated")
 	ErrInternalServerError       = errors.New("internal server error")
 	ErrMissingDependency         = errors.New("missing dependency")
+	ErrRateLimited               = errors.New("rate limited")
 
 	// WrapSentinel wraps an error so that errors.Is returns true for the sentinel.
 	WrapSentinel = wrapSentinel

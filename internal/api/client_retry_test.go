@@ -1,6 +1,7 @@
 package api
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"net/http"
@@ -51,19 +52,23 @@ func (b *retryResponseBody) Close() error {
 func TestClientRetry(t *testing.T) {
 	for _, tc := range []struct {
 		name      string
+		method    string
 		status    int
 		header    string
 		streaming bool
 		succeedAt int
 		attempts  int
 	}{
-		{name: "replays POST body", status: 503, header: "0", succeedAt: 3, attempts: 3},
-		{name: "stops after five attempts", status: 503, header: "0", attempts: 5},
-		{name: "missing header", status: 503, attempts: 1},
-		{name: "invalid header", status: 503, header: "invalid", attempts: 1},
-		{name: "other status", status: 500, header: "0", attempts: 1},
-		{name: "rate limit unchanged", status: 429, header: "0", attempts: 1},
-		{name: "non replayable body", status: 503, header: "0", streaming: true, attempts: 1},
+		{name: "replays POST body", method: http.MethodPost, status: 503, header: "0", succeedAt: 3, attempts: 3},
+		{name: "stops after five attempts", method: http.MethodPost, status: 503, header: "0", attempts: 5},
+		{name: "missing header", method: http.MethodPost, status: 503, attempts: 1},
+		{name: "invalid header", method: http.MethodPost, status: 503, header: "invalid", attempts: 1},
+		{name: "other status", method: http.MethodPost, status: 500, header: "0", attempts: 1},
+		{name: "retries rate limited GET", method: http.MethodGet, status: 429, header: "0", succeedAt: 3, attempts: 3},
+		{name: "stops after five rate limited attempts", method: http.MethodGet, status: 429, header: "0", attempts: 5},
+		{name: "rate limit missing header", method: http.MethodGet, status: 429, attempts: 1},
+		{name: "does not retry rate limited POST", method: http.MethodPost, status: 429, header: "0", attempts: 1},
+		{name: "non replayable body", method: http.MethodPost, status: 503, header: "0", streaming: true, attempts: 1},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var bodies []*retryResponseBody
@@ -77,7 +82,7 @@ func TestClientRetry(t *testing.T) {
 				require.NoError(t, err)
 				require.Equal(t, `{"action":"create","count":7}`, string(body))
 				require.NoError(t, req.Body.Close())
-				require.Equal(t, http.MethodPost, req.Method)
+				require.Equal(t, tc.method, req.Method)
 				require.Equal(t, "application/json", req.Header.Get("Content-Type"))
 				responseBody := &retryResponseBody{Reader: strings.NewReader("response")}
 				bodies = append(bodies, responseBody)
@@ -87,7 +92,7 @@ func TestClientRetry(t *testing.T) {
 				}
 				return &http.Response{StatusCode: status, Header: http.Header{"Retry-After": {tc.header}}, Body: responseBody}, nil
 			})
-			req, err := http.NewRequest(http.MethodPost, "/api/example", strings.NewReader(`{"action":"create","count":7}`))
+			req, err := http.NewRequest(tc.method, "/api/example", strings.NewReader(`{"action":"create","count":7}`))
 			require.NoError(t, err)
 			req.Header.Set("Content-Type", "application/json")
 			if tc.streaming {
@@ -147,6 +152,24 @@ func TestClientRetryWait(t *testing.T) {
 		require.True(t, body.closed)
 		require.Equal(t, 1, attempts)
 	})
+}
+
+func TestClientRateLimited(t *testing.T) {
+	var progress bytes.Buffer
+	client := NewClientWithRoundTrip(func(req *http.Request) (*http.Response, error) {
+		return &http.Response{StatusCode: 429, Header: http.Header{"Retry-After": {"0"}}, Body: io.NopCloser(strings.NewReader(`{"error":"Too many different runs"}`))}, nil
+	})
+	client.RetryProgress = &progress
+
+	_, err := client.GetRunDetails(RunDetailsConfig{RunID: "run-123"})
+	var rateErr *RateLimitedError
+	require.ErrorAs(t, err, &rateErr)
+	require.EqualError(t, err, "Too many different runs")
+	require.Equal(t, `rate limited by RWX, retrying in 0s (attempt 2/5)
+rate limited by RWX, retrying in 0s (attempt 3/5)
+rate limited by RWX, retrying in 0s (attempt 4/5)
+rate limited by RWX, retrying in 0s (attempt 5/5)
+`, progress.String())
 }
 
 func TestListRuns503RetryAfter(t *testing.T) {
