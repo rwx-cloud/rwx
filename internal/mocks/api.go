@@ -1,6 +1,7 @@
 package mocks
 
 import (
+	"context"
 	"io"
 
 	"github.com/rwx-cloud/rwx/internal/api"
@@ -226,7 +227,7 @@ func (c *API) AcquireToken(tokenUrl string) (*api.AcquireTokenResult, error) {
 	return nil, errors.New("MockAcquireToken was not configured")
 }
 
-func (c *API) Whoami() (*api.WhoamiResult, error) {
+func (c *API) Whoami(context.Context) (*api.WhoamiResult, error) {
 	if c.MockWhoami != nil {
 		return c.MockWhoami()
 	}

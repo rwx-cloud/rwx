@@ -392,7 +392,7 @@ func TestAPIClient_Whoami(t *testing.T) {
 
 		c := api.NewClientWithRoundTrip(roundTrip)
 
-		result, err := c.Whoami()
+		result, err := c.Whoami(t.Context())
 		require.NoError(t, err)
 		require.Equal(t, &serviceAccountName, result.ServiceAccountName)
 		require.Equal(t, &tokenDescription, result.TokenDescription)

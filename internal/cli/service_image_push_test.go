@@ -57,7 +57,7 @@ func TestService_ImagePreflightReadiness(t *testing.T) {
 		})
 	})
 
-	t.Run("stops missing task lookups at five minutes", func(t *testing.T) {
+	t.Run("stops missing task lookups at two minutes", func(t *testing.T) {
 		synctest.Test(t, func(t *testing.T) {
 			s := setupTest(t)
 			t.Setenv("RWX_PUSH_USERNAME", "user")
@@ -78,10 +78,10 @@ func TestService_ImagePreflightReadiness(t *testing.T) {
 			require.NoError(t, err)
 			result, err := s.service.ImagePush(cfg)
 			require.Nil(t, result)
+			require.Equal(t, 2*time.Minute, time.Since(start))
 			require.ErrorIs(t, err, api.ErrNotFound)
-			require.ErrorIs(t, err, context.DeadlineExceeded)
-			require.ErrorContains(t, err, "timed out waiting for task missing")
-			require.Equal(t, 5*time.Minute, time.Since(start))
+			require.NotErrorIs(t, err, context.DeadlineExceeded)
+			require.EqualError(t, err, "Task missing not found")
 			require.Greater(t, calls, 1)
 			require.Less(t, calls, 40)
 		})

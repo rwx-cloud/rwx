@@ -111,7 +111,7 @@ func TestService_ArtifactReadinessDeadline(t *testing.T) {
 		s.service.Stderr = io.Discard
 		start := time.Now()
 		s.mockAPI.MockGetArtifactDownloadRequest = func(taskID, key string) (api.ArtifactDownloadRequestResult, error) {
-			if time.Since(start) < 150*time.Second {
+			if time.Since(start) < 2*time.Minute {
 				return api.ArtifactDownloadRequestResult{}, api.ErrNotFound
 			}
 			backoffMs := int(time.Hour / time.Millisecond)
@@ -122,9 +122,9 @@ func TestService_ArtifactReadinessDeadline(t *testing.T) {
 			TaskID: "task-123", ArtifactKey: "result", Output: s.tmp,
 		})
 		require.Nil(t, result)
-		require.ErrorIs(t, err, api.ErrNotFound)
+		require.NotErrorIs(t, err, api.ErrNotFound)
 		require.ErrorIs(t, err, context.DeadlineExceeded)
-		require.ErrorContains(t, err, "timed out waiting for readiness")
+		require.ErrorContains(t, err, "Artifact result for task task-123: timed out")
 		require.Equal(t, 5*time.Minute, time.Since(start))
 	})
 }
@@ -136,6 +136,9 @@ func TestService_DownloadArtifact(t *testing.T) {
 
 		s := setupTest(t)
 
+		s.mockAPI.MockWhoami = func() (*api.WhoamiResult, error) {
+			return &api.WhoamiResult{OrganizationSlug: "acme"}, nil
+		}
 		s.mockAPI.MockGetArtifactDownloadRequest = func(taskId, artifactKey string) (api.ArtifactDownloadRequestResult, error) {
 			require.Equal(t, "task-123", taskId)
 			require.Equal(t, "my-artifact", artifactKey)
@@ -148,10 +151,9 @@ func TestService_DownloadArtifact(t *testing.T) {
 			Output:      s.tmp,
 		})
 
-		require.Error(t, err)
-		require.Contains(t, err.Error(), "Artifact my-artifact for task task-123 not found")
 		require.ErrorIs(t, err, api.ErrNotFound)
-		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.EqualError(t, err, "Artifact my-artifact for task task-123 not found")
+		require.NotContains(t, s.mockStderr.String(), "acme")
 	})
 
 	t.Run("polls while the task is in progress, then downloads once ready", func(t *testing.T) {
@@ -194,7 +196,7 @@ func TestService_DownloadArtifact(t *testing.T) {
 		require.Contains(t, s.mockStderr.String(), "Waiting for artifact to be ready...")
 	})
 
-	t.Run("returns not found when the artifact never becomes ready", func(t *testing.T) {
+	t.Run("times out when the artifact never becomes ready", func(t *testing.T) {
 		restore := cli.SetArtifactReadyMaxWaitForTest(20 * time.Millisecond)
 		defer restore()
 
@@ -213,8 +215,8 @@ func TestService_DownloadArtifact(t *testing.T) {
 			Output:      s.tmp,
 		})
 
-		require.Error(t, err)
-		require.Contains(t, err.Error(), "Artifact my-artifact for task task-123 not found")
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.NotErrorIs(t, err, api.ErrNotFound)
 	})
 
 	t.Run("when GetArtifactDownloadRequest fails with other error", func(t *testing.T) {
@@ -916,7 +918,7 @@ func TestService_DownloadAllArtifacts(t *testing.T) {
 		require.Contains(t, s.mockStderr.String(), "Waiting for artifacts to be ready...")
 	})
 
-	t.Run("returns not found when artifacts never become ready", func(t *testing.T) {
+	t.Run("times out when artifacts never become ready", func(t *testing.T) {
 		restore := cli.SetArtifactReadyMaxWaitForTest(20 * time.Millisecond)
 		defer restore()
 
@@ -934,29 +936,30 @@ func TestService_DownloadAllArtifacts(t *testing.T) {
 			Output: s.tmp,
 		})
 
-		require.Error(t, err)
-		require.Contains(t, err.Error(), "Artifacts for task task-123 not found")
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.ErrorContains(t, err, "Artifacts for task task-123: timed out")
 	})
 
-	t.Run("when task is not found", func(t *testing.T) {
-		s := setupTest(t)
+	t.Run("stops retrying a missing run after two minutes", func(t *testing.T) {
+		synctest.Test(t, func(t *testing.T) {
+			s := setupTest(t)
+			s.service.StderrIsTTY = true
+			s.service.Stderr = io.Discard
+			start := time.Now()
+			s.mockAPI.MockGetAllArtifactDownloadRequestsByTaskKey = func(runID, taskKey string) ([]api.ArtifactDownloadRequestResult, error) {
+				return nil, errors.Wrap(api.ErrNotFound, "Run not found")
+			}
 
-		s.mockAPI.MockGetAllArtifactDownloadRequests = func(taskId string) ([]api.ArtifactDownloadRequestResult, error) {
-			return nil, api.ErrNotFound
-		}
+			_, err := s.service.DownloadAllArtifacts(cli.DownloadAllArtifactsConfig{
+				RunID:   "run-123",
+				TaskKey: "build",
+				Output:  s.tmp,
+			})
 
-		restore := cli.SetArtifactReadyMaxWaitForTest(20 * time.Millisecond)
-		defer restore()
-
-		_, err := s.service.DownloadAllArtifacts(cli.DownloadAllArtifactsConfig{
-			TaskID: "task-999",
-			Output: s.tmp,
+			require.Equal(t, 2*time.Minute, time.Since(start))
+			require.ErrorIs(t, err, api.ErrNotFound)
+			require.EqualError(t, err, "Artifacts for task key 'build' in run run-123 not found")
 		})
-
-		require.Error(t, err)
-		require.Contains(t, err.Error(), "Artifacts for task task-999 not found")
-		require.ErrorIs(t, err, api.ErrNotFound)
-		require.ErrorIs(t, err, context.DeadlineExceeded)
 	})
 
 	t.Run("when GetAllArtifactDownloadRequests fails with other error", func(t *testing.T) {

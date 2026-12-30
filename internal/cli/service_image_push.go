@@ -156,6 +156,9 @@ func (s Service) ImagePush(config ImagePushConfig) (pushResult *ImagePushResult,
 	})
 	if err != nil {
 		stopStartSpinner()
+		if errors.Is(err, api.ErrNotFound) {
+			return nil, errors.WrapSentinel(errors.Errorf("Task %s not found", config.TaskID), api.ErrNotFound)
+		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			return nil, fmt.Errorf("timed out waiting for task %s to complete: %w", config.TaskID, err)
 		}

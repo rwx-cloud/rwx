@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -18,7 +19,7 @@ func (c WhoamiConfig) Validate() error {
 }
 
 func (s Service) Whoami(cfg WhoamiConfig) (*api.WhoamiResult, error) {
-	result, err := s.APIClient.Whoami()
+	result, err := s.APIClient.Whoami(context.Background())
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to determine details about the access token")
 	}

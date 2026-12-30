@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -719,10 +720,10 @@ func (c Client) AcquireToken(tokenUrl string) (*AcquireTokenResult, error) {
 }
 
 // Whoami provides details about the authenticated token
-func (c Client) Whoami() (*WhoamiResult, error) {
+func (c Client) Whoami(ctx context.Context) (*WhoamiResult, error) {
 	endpoint := "/api/auth/whoami"
 
-	req, err := http.NewRequest(http.MethodGet, endpoint, bytes.NewBuffer([]byte{}))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, errors.Wrap(err, "unable to create new HTTP request")
 	}

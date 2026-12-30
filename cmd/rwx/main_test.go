@@ -8,12 +8,30 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"github.com/rwx-cloud/rwx/internal/api"
 	"github.com/rwx-cloud/rwx/internal/errors"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/require"
 )
+
+func TestPrintErrorWhenOrganizationLookupTimesOut(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var stderr strings.Builder
+		missing := errors.WrapSentinel(errors.New("Task abc not found"), errors.ErrNotFound)
+		start := time.Now()
+		slow := api.NewClientWithRoundTrip(func(req *http.Request) (*http.Response, error) {
+			require.Equal(t, "Error: Task abc not found\n", stderr.String())
+			<-req.Context().Done()
+			return nil, req.Context().Err()
+		})
+		printError(&stderr, missing, slow)
+		require.Equal(t, time.Second, time.Since(start))
+		require.Equal(t, "Error: Task abc not found\n", stderr.String())
+	})
+}
 
 func TestClassifyError(t *testing.T) {
 	t.Run("returns unknown for nil and bare errors", func(t *testing.T) {

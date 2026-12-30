@@ -35,6 +35,8 @@ func TestVaultToolCaches(t *testing.T) {
 			w.WriteHeader(http.StatusNoContent)
 		case r.URL.Path == "/api/skill/latest":
 			w.WriteHeader(http.StatusNotFound)
+		case r.URL.Path == "/api/auth/whoami":
+			_, _ = fmt.Fprint(w, `{"organization_slug":"acme","user_email":"user@example.com"}`)
 		case r.URL.Path == "/mint/api/vaults":
 			assert.Equal(t, http.MethodGet, r.Method)
 			_, _ = fmt.Fprint(w, `{"vaults":[{"id":"vault-1","name":"test-vault"}]}`)
@@ -137,6 +139,8 @@ func TestVaultToolCaches(t *testing.T) {
 		missing := runMint(t, input{args: []string{"vaults", "tool-caches", "evict", id, "--vault", "test-vault", "--yes", "--json"}})
 		require.Equal(t, 1, missing.exitCode)
 		require.Contains(t, missing.stderr, "tool cache ID not found")
+		require.Contains(t, missing.stderr, "\nOrganization: acme")
+		require.NotContains(t, missing.stderr, "user@example.com")
 		require.Empty(t, missing.stdout)
 	}
 	mu.Lock()
@@ -162,6 +166,7 @@ func TestVaultToolCaches(t *testing.T) {
 	denied := runMint(t, input{args: []string{"vaults", "tool-caches", "evict", "cache-1", "--vault", "test-vault", "--yes", "--json"}})
 	require.Equal(t, 1, denied.exitCode)
 	require.Contains(t, denied.stderr, "eviction denied")
+	require.NotContains(t, denied.stderr, "Organization:")
 	require.Empty(t, denied.stdout)
 	mu.Lock()
 	listStatus = http.StatusForbidden
