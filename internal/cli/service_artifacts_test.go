@@ -136,6 +136,9 @@ func TestService_DownloadArtifact(t *testing.T) {
 
 		s := setupTest(t)
 
+		s.mockAPI.MockWhoami = func() (*api.WhoamiResult, error) {
+			return &api.WhoamiResult{OrganizationSlug: "acme"}, nil
+		}
 		s.mockAPI.MockGetArtifactDownloadRequest = func(taskId, artifactKey string) (api.ArtifactDownloadRequestResult, error) {
 			require.Equal(t, "task-123", taskId)
 			require.Equal(t, "my-artifact", artifactKey)
@@ -150,6 +153,7 @@ func TestService_DownloadArtifact(t *testing.T) {
 
 		require.ErrorIs(t, err, api.ErrNotFound)
 		require.EqualError(t, err, "Artifact my-artifact for task task-123 not found")
+		require.NotContains(t, s.mockStderr.String(), "acme")
 	})
 
 	t.Run("polls while the task is in progress, then downloads once ready", func(t *testing.T) {

@@ -136,7 +136,7 @@ func (s Service) ImageBuild(config ImageBuildConfig) (buildResult *ImageBuildRes
 
 	result.TaskID = taskID
 
-	whoamiResult, err := s.APIClient.Whoami()
+	whoamiResult, err := s.APIClient.Whoami(context.Background())
 	if err != nil {
 		return nil, fmt.Errorf("failed to get organization info: %w\nTry running `rwx login` again", err)
 	}

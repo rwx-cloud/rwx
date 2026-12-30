@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"io"
 
 	"github.com/rwx-cloud/rwx/internal/api"
@@ -34,7 +35,7 @@ type APIClient interface {
 	InitiateDispatch(api.InitiateDispatchConfig) (*api.InitiateDispatchResult, error)
 	ObtainAuthCode(api.ObtainAuthCodeConfig) (*api.ObtainAuthCodeResult, error)
 	AcquireToken(tokenUrl string) (*api.AcquireTokenResult, error)
-	Whoami() (*api.WhoamiResult, error)
+	Whoami(context.Context) (*api.WhoamiResult, error)
 	CreateDocsToken() (*api.DocsTokenResult, error)
 	SetSecretsInVault(api.SetSecretsInVaultConfig) (*api.SetSecretsInVaultResult, error)
 	CreateVault(api.CreateVaultConfig) (*api.CreateVaultResult, error)

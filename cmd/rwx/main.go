@@ -1,8 +1,10 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"regexp"
 	"strings"
@@ -39,10 +41,24 @@ func main() {
 	}
 
 	if !errors.Is(err, HandledError) {
-		fmt.Fprintf(os.Stderr, "Error: %s\n", err)
+		printError(os.Stderr, err, service.APIClient)
 	}
 
 	os.Exit(1)
+}
+
+func printError(w io.Writer, err error, client cli.APIClient) {
+	fmt.Fprintf(w, "Error: %s\n", err)
+	if !errors.Is(err, internalerrors.ErrNotFound) || client == nil {
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	identity, lookupErr := client.Whoami(ctx)
+	if lookupErr == nil && identity.OrganizationSlug != "" {
+		fmt.Fprintf(w, "Organization: %s\n", identity.OrganizationSlug)
+	}
 }
 
 func recordTelemetry(err error, start time.Time) {
