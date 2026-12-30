@@ -11,9 +11,9 @@ import (
 	"github.com/docker/cli/cli/command"
 	cliTypes "github.com/docker/cli/cli/config/types"
 	"github.com/docker/cli/cli/flags"
-	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/api/types/registry"
-	"github.com/moby/moby/pkg/jsonmessage"
+	"github.com/moby/moby/api/types/registry"
+	"github.com/moby/moby/client"
+	"github.com/moby/moby/client/pkg/jsonmessage"
 	"github.com/rwx-cloud/rwx/internal/accesstoken"
 	"github.com/rwx-cloud/rwx/internal/errors"
 	"golang.org/x/term"
@@ -56,7 +56,7 @@ func (r realDockerCLI) Pull(ctx context.Context, imageRef string, authConfig cli
 		return fmt.Errorf("unable to encode auth config: %w", err)
 	}
 
-	responseBody, err := r.Client().ImagePull(ctx, imageRef, image.PullOptions{
+	responseBody, err := r.Client().ImagePull(ctx, imageRef, client.ImagePullOptions{
 		RegistryAuth: encodedAuth,
 	})
 	if err != nil {
@@ -77,7 +77,7 @@ func (r realDockerCLI) Pull(ctx context.Context, imageRef string, authConfig cli
 }
 
 func (r realDockerCLI) Tag(ctx context.Context, source, target string) error {
-	err := r.Client().ImageTag(ctx, source, target)
+	_, err := r.Client().ImageTag(ctx, client.ImageTagOptions{Source: source, Target: target})
 	if err != nil {
 		return fmt.Errorf("unable to tag image: %w", err)
 	}
