@@ -122,9 +122,9 @@ func TestService_ArtifactReadinessDeadline(t *testing.T) {
 			TaskID: "task-123", ArtifactKey: "result", Output: s.tmp,
 		})
 		require.Nil(t, result)
-		require.ErrorIs(t, err, api.ErrNotFound)
+		require.NotErrorIs(t, err, api.ErrNotFound)
 		require.ErrorIs(t, err, context.DeadlineExceeded)
-		require.ErrorContains(t, err, "timed out waiting for readiness")
+		require.ErrorContains(t, err, "Artifact result for task task-123: timed out")
 		require.Equal(t, 5*time.Minute, time.Since(start))
 	})
 }
@@ -194,7 +194,7 @@ func TestService_DownloadArtifact(t *testing.T) {
 		require.Contains(t, s.mockStderr.String(), "Waiting for artifact to be ready...")
 	})
 
-	t.Run("returns not found when the artifact never becomes ready", func(t *testing.T) {
+	t.Run("times out when the artifact never becomes ready", func(t *testing.T) {
 		restore := cli.SetArtifactReadyMaxWaitForTest(20 * time.Millisecond)
 		defer restore()
 
@@ -213,8 +213,8 @@ func TestService_DownloadArtifact(t *testing.T) {
 			Output:      s.tmp,
 		})
 
-		require.Error(t, err)
-		require.Contains(t, err.Error(), "Artifact my-artifact for task task-123 not found")
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.NotErrorIs(t, err, api.ErrNotFound)
 	})
 
 	t.Run("when GetArtifactDownloadRequest fails with other error", func(t *testing.T) {
@@ -916,7 +916,7 @@ func TestService_DownloadAllArtifacts(t *testing.T) {
 		require.Contains(t, s.mockStderr.String(), "Waiting for artifacts to be ready...")
 	})
 
-	t.Run("returns not found when artifacts never become ready", func(t *testing.T) {
+	t.Run("times out when artifacts never become ready", func(t *testing.T) {
 		restore := cli.SetArtifactReadyMaxWaitForTest(20 * time.Millisecond)
 		defer restore()
 
@@ -934,8 +934,8 @@ func TestService_DownloadAllArtifacts(t *testing.T) {
 			Output: s.tmp,
 		})
 
-		require.Error(t, err)
-		require.Contains(t, err.Error(), "Artifacts for task task-123 not found")
+		require.ErrorIs(t, err, context.DeadlineExceeded)
+		require.ErrorContains(t, err, "Artifacts for task task-123: timed out")
 	})
 
 	t.Run("when task is not found", func(t *testing.T) {
