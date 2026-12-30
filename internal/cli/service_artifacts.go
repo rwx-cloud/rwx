@@ -71,7 +71,7 @@ func (s Service) DownloadArtifact(cfg DownloadArtifactConfig) (_ *DownloadArtifa
 
 	notFoundErr := func() error {
 		if cfg.TaskKey != "" {
-			return errors.WrapSentinel(errors.New(fmt.Sprintf("Artifact %s for task key '%s' not found", cfg.ArtifactKey, cfg.TaskKey)), api.ErrNotFound)
+			return errors.WrapSentinel(errors.Errorf("Artifact %s for task key '%s' in run %s not found", cfg.ArtifactKey, cfg.TaskKey, cfg.RunID), api.ErrNotFound)
 		}
 		return errors.WrapSentinel(errors.New(fmt.Sprintf("Artifact %s for task %s not found", cfg.ArtifactKey, cfg.TaskID)), api.ErrNotFound)
 	}
@@ -87,7 +87,7 @@ func (s Service) DownloadArtifact(cfg DownloadArtifactConfig) (_ *DownloadArtifa
 	})
 	if err != nil {
 		if errors.Is(err, api.ErrNotFound) {
-			return nil, fmt.Errorf("%w: %w", notFoundErr(), err)
+			return nil, notFoundErr()
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			task := "task " + cfg.TaskID
@@ -376,7 +376,7 @@ func (s Service) DownloadAllArtifacts(cfg DownloadAllArtifactsConfig) (_ *Downlo
 
 	notFoundErr := func() error {
 		if cfg.TaskKey != "" {
-			return errors.WrapSentinel(errors.New(fmt.Sprintf("Artifacts for task key '%s' not found", cfg.TaskKey)), api.ErrNotFound)
+			return errors.WrapSentinel(errors.Errorf("Artifacts for task key '%s' in run %s not found", cfg.TaskKey, cfg.RunID), api.ErrNotFound)
 		}
 		return errors.WrapSentinel(errors.New(fmt.Sprintf("Artifacts for task %s not found", cfg.TaskID)), api.ErrNotFound)
 	}
@@ -392,7 +392,7 @@ func (s Service) DownloadAllArtifacts(cfg DownloadAllArtifactsConfig) (_ *Downlo
 	})
 	if err != nil {
 		if errors.Is(err, api.ErrNotFound) {
-			return nil, fmt.Errorf("%w: %w", notFoundErr(), err)
+			return nil, notFoundErr()
 		}
 		if errors.Is(err, context.DeadlineExceeded) {
 			task := "task " + cfg.TaskID
